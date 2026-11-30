@@ -39,6 +39,7 @@ import { tourProgram } from '../lib/tour-program.ts';
 import { hasWalkStop, OVERVIEW, pathsShown, WALKTHROUGH, walkHomes } from '../lib/tour-view.ts';
 import { AskPanel } from './AskPanel.tsx';
 import { AutoToursSwitch } from './AutoToursSwitch.tsx';
+import { ErrorBoundary } from './ErrorBoundary.tsx';
 import { type FileControls, GroupPanel } from './GroupPanel.tsx';
 import { GroupSidebar } from './GroupSidebar.tsx';
 import { GithubIcon } from './icons.tsx';
@@ -422,62 +423,70 @@ export function TourPage({ sourceRef }: { sourceRef: SourceRef }) {
 
             <section className="stop" id={`group-${OVERVIEW}`} data-group-key={OVERVIEW}>
               {state.meta || !running ? (
-                <Overview
-                  state={state}
-                  groups={groups}
-                  running={running}
-                  onJumpToFile={jumpToFile}
-                  onSelectGroup={select}
-                  homes={homes}
-                  walkStop={walkStop}
-                />
+                <ErrorBoundary what="The overview">
+                  <Overview
+                    state={state}
+                    groups={groups}
+                    running={running}
+                    onJumpToFile={jumpToFile}
+                    onSelectGroup={select}
+                    homes={homes}
+                    walkStop={walkStop}
+                  />
+                </ErrorBoundary>
               ) : (
                 <Skeleton height={160} />
               )}
             </section>
             {state.walkthrough && walkStop && (
               <section className="stop" id={`group-${WALKTHROUGH}`} data-group-key={WALKTHROUGH}>
-                <Walkthrough
-                  walkthrough={leftover ?? state.walkthrough}
-                  moved={homes}
-                  decisions={state.decisions ?? []}
-                  diff={diff}
-                  onJumpToFile={jumpToFile}
-                  comments={review.comments}
-                  composing={review.composing?.place ? review.composing : undefined}
-                  reviewer={reviewer}
-                />
+                <ErrorBoundary what="The walkthrough">
+                  <Walkthrough
+                    walkthrough={leftover ?? state.walkthrough}
+                    moved={homes}
+                    decisions={state.decisions ?? []}
+                    diff={diff}
+                    onJumpToFile={jumpToFile}
+                    comments={review.comments}
+                    composing={review.composing?.place ? review.composing : undefined}
+                    reviewer={reviewer}
+                  />
+                </ErrorBoundary>
               </section>
             )}
             <div className="paths-scope">
               <div className="paths-body" ref={pathsScope} data-paths={pathsOn || undefined}>
                 {pathsOn && frames && (
-                  <KeyPaths
-                    frames={frames}
-                    fileIds={fileIds}
-                    scope={pathsScope}
-                    panel={pathsPanel}
-                    notes={allNotes}
-                    inFrame={inFrame}
-                    activeNote={activeNote}
-                    onSelectNote={noteActions.select}
-                    onJumpToFile={jumpToFile}
-                    onReserve={setPathsReserve}
-                  />
+                  <ErrorBoundary what="Key code paths">
+                    <KeyPaths
+                      frames={frames}
+                      fileIds={fileIds}
+                      scope={pathsScope}
+                      panel={pathsPanel}
+                      notes={allNotes}
+                      inFrame={inFrame}
+                      activeNote={activeNote}
+                      onSelectNote={noteActions.select}
+                      onJumpToFile={jumpToFile}
+                      onReserve={setPathsReserve}
+                    />
+                  </ErrorBoundary>
                 )}
                 {groups.map((group) => (
                   <section className="stop" key={group.key} id={`group-${group.key}`} data-group-key={group.key}>
-                    <GroupPanel
-                      group={group}
-                      state={state}
-                      diff={diff}
-                      controls={controls}
-                      onJumpToFile={jumpToFile}
-                      notes={groupNotes.get(group.key) ?? NO_NOTES}
-                      paths={paths}
-                      activeNote={activeGroup === group.key ? activeNote : undefined}
-                      noteActions={noteActions}
-                    />
+                    <ErrorBoundary what={group.label}>
+                      <GroupPanel
+                        group={group}
+                        state={state}
+                        diff={diff}
+                        controls={controls}
+                        onJumpToFile={jumpToFile}
+                        notes={groupNotes.get(group.key) ?? NO_NOTES}
+                        paths={paths}
+                        activeNote={activeGroup === group.key ? activeNote : undefined}
+                        noteActions={noteActions}
+                      />
+                    </ErrorBoundary>
                   </section>
                 ))}
               </div>

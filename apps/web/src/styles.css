@@ -784,6 +784,12 @@
   }
 
   /* The update notice (UpdatePrompt), above the page in a corner. */
+  .page-error {
+    max-width: 720px;
+    margin: var(--spacing-8) auto;
+    padding: 0 var(--spacing-4);
+  }
+
   .update-prompt {
     position: fixed;
     left: var(--spacing-4);
