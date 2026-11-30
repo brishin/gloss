@@ -1,8 +1,14 @@
 import { createRouter } from '@tanstack/react-router';
+import { PageError } from './components/ErrorBoundary.tsx';
 import { routeTree } from './routeTree.gen.ts';
 
 export function getRouter() {
-  return createRouter({ routeTree, scrollRestoration: true, defaultPreload: 'intent' });
+  return createRouter({
+    routeTree,
+    scrollRestoration: true,
+    defaultPreload: 'intent',
+    defaultErrorComponent: PageError,
+  });
 }
 
 declare module '@tanstack/react-router' {
