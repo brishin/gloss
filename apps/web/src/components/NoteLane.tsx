@@ -199,12 +199,16 @@ export const NoteLane = memo(function NoteLane({
     // Notes whose lines went above the column's stuck top wait there, in order, as titles.
     // The current note waits there too, still open, while its lines are on screen.
     const headRect = head.getBoundingClientRect();
-    // The note the reader is at. From where the lines are alone, so opening it cannot change the answer.
+    // The note the reader is at. From where the lines are alone, so opening it cannot change the answer:
+    // not against the top box's own edge, which the end of the column pushes up by the box's height,
+    // and the box is taller while the note it holds is open. The line it sticks at stays put.
     const middle = window.innerHeight / 2;
+    const sticksAt = parseFloat(getComputedStyle(head).top);
+    const edge = Number.isFinite(sticksAt) ? Math.max(sticksAt, laneRect.top) : headRect.top;
     const at = notes.findLast((note) => {
       const spot = spots.current.get(note.id);
       const from = spot?.found ? laneRect.top + spot.top : Infinity;
-      return from <= middle && from + spot!.height > headRect.top;
+      return from <= middle && from + spot!.height > edge;
     })?.id;
     if (at !== near) {
       setNear(at);
