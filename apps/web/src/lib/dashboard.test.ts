@@ -29,9 +29,9 @@ describe('standOf', () => {
   test.each<[string, PullFacts, [string, string, string | undefined]]>([
     ['a review asked of me', theirs({}, true), ['mine', 'Review requested', 'Review']],
     [
-      'a push after my review',
-      theirs({ viewerReviewedAt: '2026-11-20T00:00:00Z', pushedSinceReview: true }),
-      ['mine', 'Pushed since your review', 'New push'],
+      'a push after my review, not asked again',
+      theirs({ viewerReviewedAt: '2026-11-20T00:00:00Z', reviewers: [{ login: 'me', state: 'commented' }] }),
+      ['theirs', 'You commented', undefined],
     ],
     [
       'my approval with no push since',

@@ -48,9 +48,6 @@ export function standOf(pull: PullFacts, viewer: string | undefined): Stand {
     if (pull.requested && !reviewedAt) {
       return { move: 'mine', reason: 'Review requested', short: 'Review', urgent: false, rank: 0 };
     }
-    if (reviewedAt && activity.pushedSinceReview) {
-      return { move: 'mine', reason: 'Pushed since your review', short: 'New push', urgent: false, rank: 1 };
-    }
     if (pull.requested) {
       return { move: 'mine', reason: 'Review requested again', short: 'Review', urgent: false, rank: 0 };
     }

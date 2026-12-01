@@ -51,8 +51,6 @@ export const PullActivitySchema = v.object({
   comments: v.optional(v.object({ people: v.number(), bots: v.number() })),
   /** When the viewer last reviewed it (others' PRs only). */
   viewerReviewedAt: v.optional(v.string()),
-  /** The head commit is not the one the viewer last reviewed (others' PRs only). */
-  pushedSinceReview: v.optional(v.boolean()),
 });
 export type PullActivity = v.InferOutput<typeof PullActivitySchema>;
 
