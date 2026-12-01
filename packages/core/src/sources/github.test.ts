@@ -118,12 +118,12 @@ describe('activityOf', () => {
     deletions: 30,
     reviewDecision: null,
     commits: {
-      nodes: [{ commit: { oid: 'h2', statusCheckRollup: { state: 'FAILURE' } } }],
+      nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }],
     },
     latestReviews: {
       nodes: [
         { author: bot, state: 'COMMENTED', submittedAt: '2026-11-24T08:00:00Z' },
-        { author: user('me'), state: 'APPROVED', submittedAt: '2026-11-24T08:30:00Z', commit: { oid: 'h1' } },
+        { author: user('me'), state: 'APPROVED', submittedAt: '2026-11-24T08:30:00Z' },
       ],
     },
     latestOpinionatedReviews: { nodes: [{ author: user('me'), state: 'APPROVED' }] },
@@ -147,7 +147,6 @@ describe('activityOf', () => {
       openThreads: 1,
       comments: { people: 3, bots: 3 },
       viewerReviewedAt: '2026-11-24T08:30:00Z',
-      pushedSinceReview: true,
     });
   });
 

@@ -283,8 +283,8 @@ const INBOX_FIELDS = `nodes { ... on PullRequest {
 export const detailsQuery = (ids: readonly string[]) => `query {
   nodes(ids: ${JSON.stringify(ids)}) { ... on PullRequest {
     id additions deletions reviewDecision
-    commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } }
-    latestReviews(first: 10) { nodes { author { __typename login ${AVATAR} } state submittedAt commit { oid } } }
+    commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+    latestReviews(first: 10) { nodes { author { __typename login ${AVATAR} } state submittedAt } }
     latestOpinionatedReviews(first: 10) { nodes { author { __typename login } state } }
     reviewRequests(first: 10) { nodes { requestedReviewer {
       __typename
@@ -346,14 +346,13 @@ export interface InboxNode {
   deletions?: number;
   reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
   commits?: {
-    nodes: { commit: { oid?: string; statusCheckRollup: { state: string } | null } }[];
+    nodes: { commit: { statusCheckRollup: { state: string } | null } }[];
   } | null;
   latestReviews?: {
     nodes: {
       author: InboxAuthor | null;
       state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED' | 'PENDING';
       submittedAt: string | null;
-      commit?: { oid: string } | null;
     }[];
   } | null;
   latestOpinionatedReviews?: {
@@ -433,9 +432,6 @@ export function activityOf(
   const viewerReview =
     viewer && node.author?.login !== viewer ? reviews.find((review) => review.author?.login === viewer) : undefined;
   const viewerReviewedAt = viewerReview?.submittedAt ?? undefined;
-  // A push since the review: the head is not the commit reviewed. Commit times can predate the push.
-  const reviewedOid = viewerReview?.commit?.oid;
-  const pushedSinceReview = !!reviewedOid && !!head?.oid && head.oid !== reviewedOid;
   // Without repo rules, each reviewer's latest approval or change request decides, as in `githubStackLookup`:
   // the display reviewers lose a verdict to a later comment or a new request.
   const verdicts = (node.latestOpinionatedReviews?.nodes ?? [])
@@ -453,7 +449,6 @@ export function activityOf(
     openThreads: (node.reviewThreads?.nodes ?? []).filter((thread) => !thread.isResolved).length,
     ...(comments ? { comments } : {}),
     ...(viewerReviewedAt ? { viewerReviewedAt } : {}),
-    ...(pushedSinceReview ? { pushedSinceReview } : {}),
   };
 }
 
