@@ -799,8 +799,14 @@ function stepReview(model: Model, msg: Msg): Next {
           comments: review.comments.filter((comment) => !sent?.ids.includes(comment.id)),
           sent: { verdict: msg.verdict, url: msg.url },
         }),
-        // The review's line comments are threads on GitHub now.
-        model.ref.kind === 'github-pr' ? [{ type: 'FetchThreads', ref: model.ref }] : [],
+        // The review's line comments are threads on GitHub now, and the reviewer's face in the
+        // head shows the verdict they just gave.
+        model.ref.kind === 'github-pr'
+          ? [
+              { type: 'FetchThreads', ref: model.ref },
+              { type: 'FetchStack', ref: model.ref },
+            ]
+          : [],
       );
     }
     case 'ReviewFailed':
