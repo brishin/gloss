@@ -23,6 +23,7 @@ import { BackendInfo, BackendLayer, VERSION } from './backend.ts';
 import { startDetached, stopServer } from './daemon.ts';
 import { exportBackend, exportName, exportTour } from './export.ts';
 import { EXTENSION_DIR, installExtension, uninstallExtension } from './extension.ts';
+import { surviveTypeOfServiceBug } from './node-bugs.ts';
 import { DEFAULT_PORT, startServer } from './serve.ts';
 import { resolveTarget, webPath } from './target.ts';
 import { syncCheckout } from './update.ts';
@@ -428,6 +429,7 @@ async function main() {
   }
 }
 
+surviveTypeOfServiceBug();
 main().catch((error: unknown) => {
   console.error(`gloss: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
