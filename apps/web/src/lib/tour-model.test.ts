@@ -818,4 +818,12 @@ describe('comment threads', () => {
     const [, cmds] = run(sending, { type: 'ReviewSent', diffId: 'd1', verdict: 'COMMENT', url: 'u' });
     expect(cmds).toContainEqual({ type: 'FetchThreads', ref: REF });
   });
+
+  test('a sent review fetches the PR again, so the reviewer face shows the new verdict', () => {
+    const sending = model({
+      review: { ...model().review, sending: { body: '', ids: [], verdict: 'APPROVE' } },
+    } as Partial<Model>);
+    const [, cmds] = run(sending, { type: 'ReviewSent', diffId: 'd1', verdict: 'APPROVE', url: 'u' });
+    expect(cmds).toContainEqual({ type: 'FetchStack', ref: REF });
+  });
 });
