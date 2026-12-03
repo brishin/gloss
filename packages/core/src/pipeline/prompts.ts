@@ -36,11 +36,19 @@ const groupsField = <T extends v.GenericSchema>(entry: T) =>
     ),
   );
 
+/**
+ * The define model sometimes fills its first field with a JSON fragment (`{"x":0}`, `{"text":"…"}`)
+ * instead of prose. Prose never opens with a brace, so a submit that does is rejected and the model,
+ * told why, submits again. The check is not in the JSON schema the model sees.
+ */
+export const isProse = (text: string) => !text.trimStart().startsWith('{');
+
 const overallSummary = v.pipe(
   v.string(),
   v.description(
     'One sentence on what changes and why, adding to the title rather than repeating it. Then where to focus: the logic most likely to be wrong and how it could fail, not what a compiler or CI would catch. 2-4 sentences, under 80 words. Rendered as Markdown.',
   ),
+  v.check(isProse, 'overallSummary must be plain prose sentences, not JSON. Submit again with the summary as text.'),
 );
 
 const decisionText = v.pipe(

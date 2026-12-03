@@ -96,6 +96,7 @@ import {
   DefineWithFilesSchema,
   FOLLOWUP_SYSTEM,
   FollowupSchema,
+  isProse,
   NOTES_SYSTEM,
   NotesSchema,
   PROMPTS_VERSION,
@@ -241,12 +242,21 @@ const tourProgram = Effect.fnUntraced(function* (
   const trace = createTracer(options.onStep);
   const sourceKey = serializeRef(ref);
 
-  /** Returns the cached value for `request`, or runs `effect` and caches its result. */
-  const cached = <T, E>(kind: CacheKind, request: unknown, effect: Effect.Effect<T, E>, modelId?: string) =>
+  /**
+   * Returns the cached value for `request`, or runs `effect` and caches its result. A hit that
+   * `valid` rejects (written before a stricter schema) is made again.
+   */
+  const cached = <T, E>(
+    kind: CacheKind,
+    request: unknown,
+    effect: Effect.Effect<T, E>,
+    modelId?: string,
+    valid?: (value: T) => boolean,
+  ) =>
     Effect.suspend(() => {
       const key = hashOf({ kind, request });
       const hit = options.force ? undefined : cache.get<T>(key);
-      if (hit !== undefined) {
+      if (hit !== undefined && (!valid || valid(hit))) {
         return Effect.succeed({ value: hit, hit: true });
       }
       return effect.pipe(
@@ -283,7 +293,9 @@ const tourProgram = Effect.fnUntraced(function* (
   );
   const ruleSets = [...repoConfig.decisionRules, ...userRuleSets];
   const tourKey = tourCacheKey(sourceKey, fingerprint, models, ruleSets);
-  const cachedTour = options.force ? undefined : cache.get<Tour>(tourKey);
+  // A tour whose summary is a JSON fragment (from before define rejected one) is made again.
+  const storedTour = options.force ? undefined : cache.get<Tour>(tourKey);
+  const cachedTour = storedTour && isProse(storedTour.overallSummary ?? '') ? storedTour : undefined;
   send({ type: 'job.started', ref, sourceKey, pipelineVersion: PIPELINE_VERSION, models, cached: !!cachedTour });
   if (cachedTour) {
     for (const step of cache.get<TraceStep[]>(traceCacheKey(tourKey)) ?? []) {
@@ -553,6 +565,7 @@ const tourProgram = Effect.fnUntraced(function* (
         resultName: 'groups',
       }),
       models.define,
+      (hit) => isProse(hit.overallSummary),
     ).pipe(
       Effect.catchTag('ModelError', (error) => {
         stage('define', 'failed');

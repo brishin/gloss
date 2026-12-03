@@ -1,6 +1,16 @@
 import type { FileChange } from '@gloss/protocol';
+import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { FILE_BUDGET, fileCaps, groupBodies, isSource, pathBudget, quotedGaps, TOTAL_BUDGET } from './prompts.ts';
+import {
+  DefineSchema,
+  FILE_BUDGET,
+  fileCaps,
+  groupBodies,
+  isSource,
+  pathBudget,
+  quotedGaps,
+  TOTAL_BUDGET,
+} from './prompts.ts';
 
 describe('quotedGaps', () => {
   const meta = {
@@ -104,5 +114,34 @@ describe('key path budget', () => {
       at('src/__snapshots__/a.snap'),
     ].filter(isSource);
     expect(counted.map((file) => file.path)).toEqual(['src/api/route.ts', 'app/models.py']);
+  });
+});
+
+describe('define summary', () => {
+  /** Whether DefineSchema flags the summary itself; the rest of the result is left empty. */
+  const rejected = (overallSummary: string) =>
+    (v.safeParse(DefineSchema, { overallSummary }).issues ?? []).some((issue) =>
+      issue.path?.some((item) => item.key === 'overallSummary'),
+    );
+
+  it('rejects the JSON fragments the define model has submitted as its summary', () => {
+    for (const summary of [
+      '{"x":0}',
+      ' {"__": null}',
+      '{"text":"Adds a Merge button."}',
+      '{"Splits the Session tool',
+    ]) {
+      expect(rejected(summary)).toBe(true);
+    }
+  });
+
+  it('accepts prose, including Markdown that opens with a link or code', () => {
+    for (const summary of [
+      'Lets a person pick a skill.',
+      '[Skills](x) now run inline.',
+      '`submit` now checks its input.',
+    ]) {
+      expect(rejected(summary)).toBe(false);
+    }
   });
 });
