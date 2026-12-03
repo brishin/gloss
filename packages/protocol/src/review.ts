@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { DiffSideSchema } from './diff.ts';
+import { PullFields } from './source-ref.ts';
 
 /** What a review says about the PR, as GitHub names it. */
 export const ReviewVerdictSchema = v.picklist(['APPROVE', 'REQUEST_CHANGES', 'COMMENT']);
@@ -17,9 +18,7 @@ export type ReviewComment = v.InferOutput<typeof ReviewCommentSchema>;
 
 /** One GitHub review: a verdict, an optional summary, and the line comments it carries. */
 export const ReviewRequestSchema = v.object({
-  owner: v.string(),
-  repo: v.string(),
-  number: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  ...PullFields,
   verdict: ReviewVerdictSchema,
   body: v.string(),
   comments: v.array(ReviewCommentSchema),
@@ -72,12 +71,6 @@ export const ReviewThreadSchema = v.object({
   comments: v.array(ThreadCommentSchema),
 });
 export type ReviewThread = v.InferOutput<typeof ReviewThreadSchema>;
-
-const PullFields = {
-  owner: v.string(),
-  repo: v.string(),
-  number: v.pipe(v.number(), v.integer(), v.minValue(1)),
-};
 
 /** A reply to a thread, posted as the backend's `gh` login. */
 export const ThreadReplyRequestSchema = v.object({

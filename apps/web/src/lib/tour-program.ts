@@ -1,5 +1,5 @@
 import type { SourceRef, Stack } from '@gloss/protocol';
-import { type GlossClient, GlossHttpError, serializeRef } from '@gloss/protocol';
+import { type GlossClient, GlossHttpError, pullTarget, serializeRef, stackRefs } from '@gloss/protocol';
 import { type AnyRouter, defaultParseSearch } from '@tanstack/react-router';
 import { Deferred, Effect, Queue, Stream } from 'effect';
 import * as v from 'valibot';
@@ -7,7 +7,6 @@ import { type AskTurnView, savedTurns } from './ask-model.ts';
 import { Gloss, glossRuntime, isExport, request } from './client.ts';
 import { lineRow, noteAnchor } from './diff-dom.ts';
 import type { SavedReview } from './review-draft.ts';
-import { stackRefs } from './sidebar-tree.ts';
 import { navigateToPipeline, navigateToRef } from './source-routes.tsx';
 import { makeProgram } from './tea.ts';
 import {
@@ -280,9 +279,7 @@ function run(cmd: Cmd, router: AnyRouter): Stream.Stream<Msg, never, Gloss> {
       return Stream.fromEffect(
         request((client) =>
           client.requestReviewers({
-            owner: cmd.ref.owner,
-            repo: cmd.ref.repo,
-            number: cmd.ref.number,
+            ...pullTarget(cmd.ref),
             ...(cmd.add ? { add: [...cmd.add] } : {}),
             ...(cmd.remove ? { remove: [...cmd.remove] } : {}),
           }),
@@ -297,9 +294,7 @@ function run(cmd: Cmd, router: AnyRouter): Stream.Stream<Msg, never, Gloss> {
       return Stream.fromEffect(
         request((client) =>
           client.merge({
-            owner: cmd.ref.owner,
-            repo: cmd.ref.repo,
-            number: cmd.ref.number,
+            ...pullTarget(cmd.ref),
             action: cmd.action,
             ...(cmd.headOid ? { headOid: cmd.headOid } : {}),
           }),
@@ -314,9 +309,7 @@ function run(cmd: Cmd, router: AnyRouter): Stream.Stream<Msg, never, Gloss> {
       return Stream.fromEffect(
         request((client) =>
           client.replyToThread({
-            owner: cmd.ref.owner,
-            repo: cmd.ref.repo,
-            number: cmd.ref.number,
+            ...pullTarget(cmd.ref),
             threadId: cmd.threadId,
             body: cmd.body,
           }),
@@ -335,9 +328,7 @@ function run(cmd: Cmd, router: AnyRouter): Stream.Stream<Msg, never, Gloss> {
       return Stream.fromEffect(
         request((client) =>
           client.resolveThread({
-            owner: cmd.ref.owner,
-            repo: cmd.ref.repo,
-            number: cmd.ref.number,
+            ...pullTarget(cmd.ref),
             threadId: cmd.threadId,
             resolved: cmd.resolved,
           }),

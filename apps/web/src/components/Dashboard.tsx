@@ -1,11 +1,11 @@
 import { useAtomValue } from '@effect/atom-react';
 import type { RecentTours, SourceRef, Stack, StackMember } from '@gloss/protocol';
-import { describeRef, serializeRef } from '@gloss/protocol';
+import { describeRef, serializeRef, stackRefs } from '@gloss/protocol';
 import { AsyncResult } from 'effect/reactivity';
 import { type CSSProperties, useState } from 'react';
 import { stackNameAtom } from '../lib/client.ts';
 import { ageOf, compactCount, hueOf, inboxFacts, standOf } from '../lib/dashboard.ts';
-import { isClosed, railSections, type RecentEntry, stackRefs } from '../lib/sidebar-tree.ts';
+import { isClosed, railSections, type RecentEntry } from '../lib/sidebar-tree.ts';
 import { RefLink } from '../lib/source-routes.tsx';
 import { ChevronIcon, RefIcon } from './icons.tsx';
 import { AuthorFace, Faces, Talk, TopicTile } from './PullBits.tsx';

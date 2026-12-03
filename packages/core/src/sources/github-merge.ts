@@ -1,4 +1,4 @@
-import type { MergeRequest, StackMember } from '@gloss/protocol';
+import { githubRef, type MergeRequest, type StackMember } from '@gloss/protocol';
 import { githubStackLookup } from './github-stack.ts';
 import { ghAct, graphqlArgs } from './github.ts';
 
@@ -53,7 +53,7 @@ export function mergeCall(request: MergeRequest, merge: NonNullable<StackMember[
  * again: the answer is GitHub's state after the change, not a guess at it.
  */
 export async function mergeGithubPull(request: MergeRequest, signal?: AbortSignal): Promise<StackMember> {
-  const ref = { kind: 'github-pr', owner: request.owner, repo: request.repo, number: request.number } as const;
+  const ref = githubRef(request);
   const before = await githubStackLookup(ref, signal).pull(request.number);
   if (!before.merge) {
     throw new Error(

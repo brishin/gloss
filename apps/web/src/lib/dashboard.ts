@@ -1,5 +1,5 @@
 import type { PullActivity, PullState, RecentTours, Reviewer } from '@gloss/protocol';
-import { serializeRef } from '@gloss/protocol';
+import { memberRef, serializeRef } from '@gloss/protocol';
 
 /**
  * Whose move a PR is: the viewer's (review it, fix it, merge it), someone else's, a draft of the
@@ -108,10 +108,7 @@ export function inboxFacts(recent: RecentTours): {
     }
     for (const member of tour.stack?.members ?? []) {
       if (member.activity) {
-        activity.set(
-          serializeRef({ kind: 'github-pr', owner: tour.stack!.owner, repo: tour.stack!.repo, number: member.number }),
-          member.activity,
-        );
+        activity.set(serializeRef(memberRef(tour.stack!, member.number)), member.activity);
       }
     }
   }

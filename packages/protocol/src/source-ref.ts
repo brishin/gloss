@@ -1,17 +1,19 @@
 import * as v from 'valibot';
 
+/** The fields that name a GitHub PR, in a ref and in every request that acts on one. */
+export const PullFields = {
+  owner: v.string(),
+  repo: v.string(),
+  number: v.pipe(v.number(), v.integer(), v.minValue(1)),
+};
+
 /**
  * What a tour is about. `github-pr` is fetched through the `gh` CLI; `local` is a
  * repository on the backend's machine, with `target` in git's revision syntax:
  * `''` the working tree, `A...B` a merge-base range, `A..B` a tree diff, anything else one commit.
  */
 export const SourceRefSchema = v.variant('kind', [
-  v.object({
-    kind: v.literal('github-pr'),
-    owner: v.string(),
-    repo: v.string(),
-    number: v.pipe(v.number(), v.integer(), v.minValue(1)),
-  }),
+  v.object({ kind: v.literal('github-pr'), ...PullFields }),
   v.object({
     kind: v.literal('local'),
     /** Absolute path of the repository root on the backend's machine. */
@@ -20,6 +22,24 @@ export const SourceRefSchema = v.variant('kind', [
   }),
 ]);
 export type SourceRef = v.InferOutput<typeof SourceRefSchema>;
+export type GithubRef = Extract<SourceRef, { kind: 'github-pr' }>;
+
+/** A PR by owner, repo and number: the ref, or a request that acts on it. */
+export interface PullTarget {
+  owner: string;
+  repo: string;
+  number: number;
+}
+
+/** The ref of a PR, from a request or anything else that names one. */
+export function githubRef({ owner, repo, number }: PullTarget): GithubRef {
+  return { kind: 'github-pr', owner, repo, number };
+}
+
+/** Owner, repo and number alone, for a request that acts on the PR. */
+export function pullTarget({ owner, repo, number }: PullTarget): PullTarget {
+  return { owner, repo, number };
+}
 
 /** The only formula for a ref's identity: job dedupe and cache keys all go through it. */
 export function serializeRef(ref: SourceRef): string {

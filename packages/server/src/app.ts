@@ -18,12 +18,11 @@ import type {
   Health,
   RecentTour,
   RecentTours,
-  SourceRef,
-  Stack,
   SetupStatus,
   TourEvent,
   Trace,
   UpdateStatus,
+  GithubRef,
 } from '@gloss/protocol';
 import {
   AskRequestSchema,
@@ -47,6 +46,7 @@ import {
   EditRulesRequestSchema,
   SaveDecisionRulesSchema,
   serializeRef,
+  stackRefs,
   SourceRefSchema,
   StackSchema,
   StartLoginRequestSchema,
@@ -104,11 +104,6 @@ export interface UpdateHooks {
 const StartBodySchema = v.object({ ref: SourceRefSchema, force: v.optional(v.boolean(), false) });
 
 const PING_MS = 15_000;
-
-type GithubRef = Extract<SourceRef, { kind: 'github-pr' }>;
-
-const stackRefs = (stack: Stack): GithubRef[] =>
-  stack.members.map((member) => ({ kind: 'github-pr', owner: stack.owner, repo: stack.repo, number: member.number }));
 
 /** A recent tour with its PR's state, and its stack members' states, as GitHub has them now. */
 export function withPullStates(tour: RecentTour, pulls: ReadonlyMap<string, PullSummary>): RecentTour {

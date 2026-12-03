@@ -1,12 +1,10 @@
-import type { DiffSide, FileChange, ReviewThread, SourceRef, ThreadComment } from '@gloss/protocol';
+import type { DiffSide, FileChange, ReviewThread, ThreadComment, GithubRef } from '@gloss/protocol';
 
 /**
  * The PR's comment threads already on GitHub: shown under their lines and listed in the
  * Comments panel. `updateThreads` is pure; the tour page's `update` hands it these messages
  * and runs the commands it returns.
  */
-
-type PullRef = Extract<SourceRef, { kind: 'github-pr' }>;
 
 export interface ThreadsModel {
   /** Undefined until GitHub has answered (and on a local diff, which has none). */
@@ -43,9 +41,9 @@ export type ThreadsMsg =
   | { type: 'ThreadActionFailed'; threadId: string; error: string };
 
 export type ThreadsCmd =
-  | { type: 'FetchThreads'; ref: PullRef }
-  | { type: 'ReplyToThread'; ref: PullRef; threadId: string; body: string }
-  | { type: 'ResolveThread'; ref: PullRef; threadId: string; resolved: boolean };
+  | { type: 'FetchThreads'; ref: GithubRef }
+  | { type: 'ReplyToThread'; ref: GithubRef; threadId: string; body: string }
+  | { type: 'ResolveThread'; ref: GithubRef; threadId: string; resolved: boolean };
 
 /** Whether a thread shows folded to one row: resolved and outdated ones start folded, a click flips it. */
 export const isFolded = (threads: ThreadsModel, thread: ReviewThread): boolean =>
@@ -65,7 +63,7 @@ function mapThread(threads: ThreadsModel, id: string, f: (thread: ReviewThread) 
 export function updateThreads(
   threads: ThreadsModel,
   msg: ThreadsMsg,
-  ref: PullRef | undefined,
+  ref: GithubRef | undefined,
 ): readonly [ThreadsModel, readonly ThreadsCmd[]] {
   switch (msg.type) {
     case 'ThreadsLoaded':

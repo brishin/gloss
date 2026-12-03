@@ -1,5 +1,4 @@
-import type { MergeMethod, MergeRequest, StackMember } from '@gloss/protocol';
-import type { PullRef } from './reviewers-model.ts';
+import type { MergeMethod, MergeRequest, PullTarget, StackMember } from '@gloss/protocol';
 
 export type MergeAction = MergeRequest['action'];
 
@@ -23,7 +22,7 @@ export type MergeMsg =
 
 export type MergeCmd = {
   type: 'MergePull';
-  ref: PullRef;
+  ref: PullTarget;
   action: MergeAction;
   headOid?: string;
 };
@@ -36,7 +35,7 @@ export type MergeCmd = {
 export function updateMerge(
   state: MergeModel,
   msg: MergeMsg,
-  ref: PullRef | undefined,
+  ref: PullTarget | undefined,
   pull: StackMember | undefined,
   /** The head commit the tour read: a newer push must not merge unseen. */
   headOid: string | undefined,

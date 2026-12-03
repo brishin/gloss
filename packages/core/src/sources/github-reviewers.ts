@@ -1,4 +1,4 @@
-import type { ReviewerCandidate, ReviewersRequest, ReviewersResult } from '@gloss/protocol';
+import { githubRef, type ReviewerCandidate, type ReviewersRequest, type ReviewersResult } from '@gloss/protocol';
 import { githubStackLookup } from './github-stack.ts';
 import { ghAct, ghJson, graphqlArgs } from './github.ts';
 
@@ -30,7 +30,7 @@ export async function requestGithubReviewers(
   if (request.remove?.length) {
     await ghAct(['--method', 'DELETE', path, '--input', '-'], signal, JSON.stringify(reviewersPayload(request.remove)));
   }
-  const ref = { kind: 'github-pr', owner: request.owner, repo: request.repo, number: request.number } as const;
+  const ref = githubRef(request);
   const pull = await githubStackLookup(ref, signal).pull(request.number);
   return { reviewers: pull.reviewers ?? [], suggestedReviewers: pull.suggestedReviewers ?? [] };
 }

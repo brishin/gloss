@@ -4,8 +4,8 @@ import type {
   PullState,
   RecentTour,
   ResolvedAsset,
-  SourceRef,
   StackMember,
+  GithubRef,
 } from '@gloss/protocol';
 import { isGithubAssetUrl, serializeRef } from '@gloss/protocol';
 import { CommandError, run } from './exec.ts';
@@ -13,8 +13,6 @@ import { isGenerated, parseGitattributes } from './gitattributes.ts';
 import { reviewDecisionOf, reviewersOf } from './github-stack.ts';
 import { assignIds, countChanges, parseHunks, parsePatch, type ParsedFile } from './patch-parser.ts';
 import type { DiffSource, FetchedDiff } from './types.ts';
-
-type GithubRef = Extract<SourceRef, { kind: 'github-pr' }>;
 
 interface PullJson {
   title: string;

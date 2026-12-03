@@ -4,14 +4,12 @@ import type {
   PullState,
   ReviewDecision,
   Reviewer,
-  SourceRef,
   Stack,
   StackMember,
   SuggestedReviewer,
+  GithubRef,
 } from '@gloss/protocol';
 import { ghJson, ghPaginated, graphqlArgs, pullState } from './github.ts';
-
-type GithubRef = Extract<SourceRef, { kind: 'github-pr' }>;
 
 /** Longest chain gloss walks; past it the stack is cut, never looped. */
 export const MAX_STACK = 12;

@@ -1,7 +1,5 @@
-import type { ReviewThread, SourceRef, ThreadComment, ThreadReplyRequest, ThreadResolveRequest } from '@gloss/protocol';
+import type { ReviewThread, ThreadComment, ThreadReplyRequest, ThreadResolveRequest, GithubRef } from '@gloss/protocol';
 import { ghAct, ghJson, graphqlArgs } from './github.ts';
-
-type GithubRef = Extract<SourceRef, { kind: 'github-pr' }>;
 
 const COMMENT_FIELDS = 'id author { login avatarUrl(size: 48) } body createdAt url';
 

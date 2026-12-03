@@ -15,12 +15,12 @@ import type {
   ReviewRequest,
   ReviewResult,
   ReviewThread,
-  SourceRef,
   Stack,
   StackMember,
   ThreadComment,
   ThreadReplyRequest,
   ThreadResolveRequest,
+  GithubRef,
 } from '@gloss/protocol';
 import { Context, Data, Deferred, Effect, Exit, Layer, Semaphore } from 'effect';
 import { readFileContents, StaleFileError } from './contents.ts';
@@ -55,13 +55,13 @@ export class Repos extends Context.Service<
     /** A PR body attachment as a URL the browser can load; undefined when GitHub won't say. */
     asset(url: string): Effect.Effect<ResolvedAsset | undefined>;
     /** Each PR's author and current state, keyed by `serializeRef`; PRs GitHub won't say are left out. */
-    pulls(refs: readonly Extract<SourceRef, { kind: 'github-pr' }>[]): Effect.Effect<ReadonlyMap<string, PullSummary>>;
+    pulls(refs: readonly GithubRef[]): Effect.Effect<ReadonlyMap<string, PullSummary>>;
     /** Open PRs waiting on the `gh` login's review, and its own; undefined when GitHub won't say. */
     inbox: Effect.Effect<Inbox | undefined>;
     /** The `gh` login, kept for an hour once known; undefined when `gh` is not signed in. */
     viewer: Effect.Effect<string | undefined>;
     /** The stack a PR sits in (a stack of one when it has no neighbours). */
-    stack(ref: Extract<SourceRef, { kind: 'github-pr' }>): Effect.Effect<Stack, RepoError>;
+    stack(ref: GithubRef): Effect.Effect<Stack, RepoError>;
     /** Posts a review as the `gh` login; GitHub's refusal is the error. */
     review(review: ReviewRequest): Effect.Effect<ReviewResult, RepoError>;
     /** Asks for reviews or withdraws asks as the `gh` login; GitHub's refusal is the error. */
@@ -71,7 +71,7 @@ export class Repos extends Context.Service<
     /** Collaborators of the repo matching `query`. */
     searchReviewers(owner: string, repo: string, query: string): Effect.Effect<ReviewerCandidate[], RepoError>;
     /** The PR's line comment threads already on GitHub. */
-    threads(ref: Extract<SourceRef, { kind: 'github-pr' }>): Effect.Effect<ReviewThread[], RepoError>;
+    threads(ref: GithubRef): Effect.Effect<ReviewThread[], RepoError>;
     /** Replies to a thread as the `gh` login. */
     replyToThread(reply: ThreadReplyRequest): Effect.Effect<ThreadComment, RepoError>;
     resolveThread(request: ThreadResolveRequest): Effect.Effect<void, RepoError>;

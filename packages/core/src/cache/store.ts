@@ -1,4 +1,4 @@
-import { type RecentTour, type SourceRef, type Stack, serializeRef } from '@gloss/protocol';
+import { type RecentTour, type SourceRef, type Stack, serializeRef, stackRefs } from '@gloss/protocol';
 import { Context, Effect, Layer } from 'effect';
 import { createSqliteCacheStore } from './sqlite.ts';
 
@@ -94,9 +94,7 @@ export function createMemoryCacheStore(): CacheStore {
 
 /** The `serializeRef` key of each PR in a stack. */
 export function stackMemberKeys(stack: Stack): string[] {
-  return stack.members.map((member) =>
-    serializeRef({ kind: 'github-pr', owner: stack.owner, repo: stack.repo, number: member.number }),
-  );
+  return stackRefs(stack).map(serializeRef);
 }
 
 export function withStack(tour: RecentTour, stack: Stack | undefined): RecentTour {

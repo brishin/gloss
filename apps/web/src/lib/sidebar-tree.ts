@@ -1,14 +1,5 @@
-import type {
-  Category,
-  FileSummary,
-  GroupView,
-  PullState,
-  RecentTour,
-  RecentTours,
-  SourceRef,
-  Stack,
-} from '@gloss/protocol';
-import { serializeRef } from '@gloss/protocol';
+import type { Category, FileSummary, GroupView, PullState, RecentTour, RecentTours, Stack } from '@gloss/protocol';
+import { serializeRef, stackRefs } from '@gloss/protocol';
 import { bestStand, inboxFacts, type Move, type Stand, standOf } from './dashboard.ts';
 
 /** Sidebar tree node ids: the PR's stack, the toured PR and its groups. */
@@ -115,16 +106,6 @@ export function toggleNode(
   const groupNodes = groups.map((group) => groupNode(group.key));
   const below = id === STACK_NODE ? [PR_NODE, ...groupNodes] : id === PR_NODE ? groupNodes : [];
   return setNodesOpen(sidebar, deep ? [id, ...below] : [id], open);
-}
-
-/** The ref of each PR in a stack. */
-export function stackRefs(stack: Stack): SourceRef[] {
-  return stack.members.map((member) => ({
-    kind: 'github-pr',
-    owner: stack.owner,
-    repo: stack.repo,
-    number: member.number,
-  }));
 }
 
 /** A row below the toured PR: another recent tour, or a stack holding one or more of them. */
