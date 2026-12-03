@@ -1,5 +1,5 @@
 import type { Decision, DiffMeta, FileChange, FileJudgment, GroupDefinition, ResolvedGroup } from '@gloss/protocol';
-import { CATEGORIES, CATEGORY_GUIDE, DECISION_PRIORITIES, RISK_KEYS, RISK_LABELS } from '@gloss/protocol';
+import { CATEGORIES, CATEGORY_GUIDE, DECISION_PRIORITIES, hunkRows, RISK_KEYS, RISK_LABELS } from '@gloss/protocol';
 import * as v from 'valibot';
 import { hashOf } from '../hash.ts';
 import { isAgentGuidance, isDocumentation } from './guidance.ts';
@@ -1023,23 +1023,9 @@ export function buildFollowupPrompt(
 
 /** Hunk lines numbered for line notes: new-file numbers on `+`/` ` lines, old-file numbers on `-` lines. */
 export function renderNumberedHunk(hunk: FileChange['hunks'][number]): string {
-  let oldLine = hunk.oldStart;
-  let newLine = hunk.newStart;
   const out = [`@@ hunk ${hunk.id} ${hunk.header.replace(/^@@ .*? @@ ?/, '')}`.trimEnd()];
-  for (const line of hunk.patch.split('\n')) {
-    const marker = line[0] ?? ' ';
-    if (marker === '\\') {
-      continue;
-    }
-    const text = line.slice(1);
-    if (marker === '-') {
-      out.push(`- ${oldLine++} ${text}`);
-    } else if (marker === '+') {
-      out.push(`+ ${newLine++} ${text}`);
-    } else {
-      out.push(`  ${newLine++} ${text}`);
-      oldLine++;
-    }
+  for (const { kind, text, oldLine, newLine } of hunkRows(hunk)) {
+    out.push(kind === '-' ? `- ${oldLine} ${text}` : `${kind === '+' ? '+' : ' '} ${newLine} ${text}`);
   }
   return out.join('\n');
 }

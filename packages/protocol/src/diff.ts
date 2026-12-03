@@ -21,6 +21,65 @@ export const DiffHunkSchema = v.object({
 });
 export type DiffHunk = v.InferOutput<typeof DiffHunkSchema>;
 
+/**
+ * One row of a hunk: its kind, its text without the marker, and the line it is at on each side.
+ * A removed row's `newLine` is the new line after it, and an added row's `oldLine` the old line
+ * after it.
+ */
+export interface HunkRow {
+  kind: '+' | '-' | ' ';
+  text: string;
+  oldLine: number;
+  newLine: number;
+}
+
+/** A hunk's rows with their line numbers; the "\ No newline at end of file" marker is left out. */
+export function hunkRows(hunk: Pick<DiffHunk, 'oldStart' | 'newStart' | 'patch'>): HunkRow[] {
+  const rows: HunkRow[] = [];
+  let oldLine = hunk.oldStart;
+  let newLine = hunk.newStart;
+  for (const line of hunk.patch.split('\n')) {
+    const marker = line[0];
+    if (marker === '\\') {
+      continue;
+    }
+    const kind = marker === '+' || marker === '-' ? marker : ' ';
+    rows.push({ kind, text: line.slice(1), oldLine, newLine });
+    if (kind !== '+') {
+      oldLine++;
+    }
+    if (kind !== '-') {
+      newLine++;
+    }
+  }
+  return rows;
+}
+
+/**
+ * Whether new-side lines `from`..`to` show a row. A removed row sits at the new line after it,
+ * so rows removed right after `to` (at the end of a hunk, say) show too.
+ */
+export const showsRow = (row: Pick<HunkRow, 'kind' | 'newLine'>, from: number, to: number): boolean =>
+  row.newLine >= from && row.newLine <= (row.kind === '-' ? to + 1 : to);
+
+/** The line numbers hunks show on each side: a note or a comment can land only on one of these. */
+export function shownLines(
+  hunks: readonly Pick<DiffHunk, 'oldStart' | 'newStart' | 'patch'>[],
+): Record<'additions' | 'deletions', Set<number>> {
+  const shown = { additions: new Set<number>(), deletions: new Set<number>() };
+  for (const hunk of hunks) {
+    for (const row of hunkRows(hunk)) {
+      if (row.kind !== '+') {
+        shown.deletions.add(row.oldLine);
+      }
+      if (row.kind !== '-') {
+        shown.additions.add(row.newLine);
+      }
+    }
+  }
+  return shown;
+}
+
 const fileEntries = {
   id: v.string(),
   path: v.string(),

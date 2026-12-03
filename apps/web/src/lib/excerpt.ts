@@ -1,42 +1,25 @@
 import type { CallFrame, DiffHunk, DiffSide, Excerpt, FileChange } from '@gloss/protocol';
+import { hunkRows, showsRow } from '@gloss/protocol';
 
 /**
  * The lines of `hunk` whose new-side number is in `from`..`to`, with the removed lines that sit
  * between them, as a hunk of its own (header recomputed so line numbers stay true).
  */
 export function sliceHunk(hunk: DiffHunk, from: number, to: number): DiffHunk {
-  let oldLine = hunk.oldStart;
-  let newLine = hunk.newStart;
   const kept: string[] = [];
   let oldStart: number | undefined;
   let newStart: number | undefined;
   let oldLines = 0;
   let newLines = 0;
-  for (const line of hunk.patch.split('\n')) {
-    const kind = line[0];
-    if (kind === '\\') {
+  for (const row of hunkRows(hunk)) {
+    if (!showsRow(row, from, to)) {
       continue;
     }
-    // A removed row sits at the new line after it, so rows removed right after `to` (at the
-    // end of a hunk, say) still belong to the slice.
-    const inside = newLine >= from && newLine <= (kind === '-' ? to + 1 : to);
-    if (inside) {
-      oldStart ??= oldLine;
-      newStart ??= newLine;
-      kept.push(line);
-    }
-    if (kind === '-') {
-      oldLine++;
-      oldLines += inside ? 1 : 0;
-    } else if (kind === '+') {
-      newLine++;
-      newLines += inside ? 1 : 0;
-    } else {
-      oldLine++;
-      newLine++;
-      oldLines += inside ? 1 : 0;
-      newLines += inside ? 1 : 0;
-    }
+    oldStart ??= row.oldLine;
+    newStart ??= row.newLine;
+    kept.push(`${row.kind}${row.text}`);
+    oldLines += row.kind === '+' ? 0 : 1;
+    newLines += row.kind === '-' ? 0 : 1;
   }
   const os = oldStart ?? hunk.oldStart;
   const ns = newStart ?? hunk.newStart;

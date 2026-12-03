@@ -1,4 +1,5 @@
-import type { DiffSide, FileChange, ReviewThread, ThreadComment, GithubRef } from '@gloss/protocol';
+import type { FileChange, ReviewThread, ThreadComment, GithubRef } from '@gloss/protocol';
+import { shownLines } from '@gloss/protocol';
 
 /**
  * The PR's comment threads already on GitHub: shown under their lines and listed in the
@@ -154,31 +155,6 @@ export function updateThreads(
   }
 }
 
-/** The line numbers a file's diff shows on each side, so a thread off them goes with the file, not a line. */
-export function shownLines(file: FileChange): Record<DiffSide, Set<number>> {
-  const shown = { additions: new Set<number>(), deletions: new Set<number>() };
-  for (const hunk of file.hunks) {
-    let oldLine = hunk.oldStart;
-    let newLine = hunk.newStart;
-    for (const row of hunk.patch.split('\n')) {
-      const kind = row[0];
-      if (kind === '\\') {
-        continue;
-      }
-      if (kind === '-') {
-        shown.deletions.add(oldLine++);
-      } else if (kind === '+') {
-        shown.additions.add(newLine++);
-      } else {
-        // Context rows are on both sides; GitHub anchors a comment on one to the new side.
-        shown.deletions.add(oldLine++);
-        shown.additions.add(newLine++);
-      }
-    }
-  }
-  return shown;
-}
-
 /** A file's threads, split into those under a line of its diff and those that go with the file. */
 export function placeThreads(
   threads: readonly ReviewThread[],
@@ -187,7 +163,8 @@ export function placeThreads(
   if (!file) {
     return { onLines: [], onFile: [...threads] };
   }
-  const shown = shownLines(file);
+  // A thread off the lines the diff shows goes with the file, not a line.
+  const shown = shownLines(file.hunks);
   const onLines: ReviewThread[] = [];
   const onFile: ReviewThread[] = [];
   for (const thread of threads) {
