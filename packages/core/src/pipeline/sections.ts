@@ -22,7 +22,7 @@ import type {
   SectionPoint,
   Snippet,
 } from '@gloss/protocol';
-import { DECISION_PRIORITIES } from '@gloss/protocol';
+import { DECISION_PRIORITIES, hunkRows } from '@gloss/protocol';
 import * as v from 'valibot';
 import type { JudgeQuestion } from '../adapters/types.ts';
 import { hashOf } from '../hash.ts';
@@ -608,21 +608,10 @@ function readStops(
 
 /** Where a hunk's first changed line is, for a note pinned to the hunk. */
 function firstChange(hunk: FileChange['hunks'][number]): { side: 'additions' | 'deletions'; line: number } | undefined {
-  let oldLine = hunk.oldStart;
-  let newLine = hunk.newStart;
-  for (const row of hunk.patch.split('\n')) {
-    if (row[0] === '+') {
-      return { side: 'additions', line: newLine };
-    }
-    if (row[0] === '-') {
-      return { side: 'deletions', line: oldLine };
-    }
-    if (row[0] !== '\\') {
-      oldLine++;
-      newLine++;
-    }
-  }
-  return undefined;
+  const row = hunkRows(hunk).find((one) => one.kind !== ' ');
+  return (
+    row && (row.kind === '+' ? { side: 'additions', line: row.newLine } : { side: 'deletions', line: row.oldLine })
+  );
 }
 
 /** What the rest of the tour shows of a group, and what Jev says of its hunks. */

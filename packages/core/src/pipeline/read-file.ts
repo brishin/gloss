@@ -20,6 +20,32 @@ const ReadFileInput = v.object({
   ),
 });
 
+/**
+ * Lines `from` onward, each after its line number, up to `maxLines` lines or `maxChars`
+ * characters (one line at least). One huge line (a minified bundle) is cut at `maxChars`.
+ * `to` is the last line kept.
+ */
+export function numberedLines(
+  lines: readonly string[],
+  from: number,
+  maxLines: number,
+  maxChars: number,
+): { text: string; to: number } {
+  const out: string[] = [];
+  let size = 0;
+  for (let line = from; line <= lines.length && out.length < maxLines; line++) {
+    const body = lines[line - 1]!;
+    const clipped = body.length > maxChars ? `${body.slice(0, maxChars)} ... (line cut)` : body;
+    const numbered = `${line} ${clipped}`;
+    if (out.length && size + numbered.length > maxChars) {
+      break;
+    }
+    out.push(numbered);
+    size += numbered.length + 1;
+  }
+  return { text: out.join('\n'), to: from + out.length - 1 };
+}
+
 export interface FileReader {
   tool: ChatTool;
   /** What the model read so far, one `path lines a-b` entry per read, for the trace. */
@@ -67,24 +93,11 @@ export function fileReader(diff: DiffPayload, read: (path: string) => Promise<st
       }
       const lines = text.replace(/\n$/, '').split('\n');
       const from = Math.min(Math.max(Math.floor(parsed.output.from ?? 1), 1), lines.length);
-      const out: string[] = [];
-      let size = 0;
-      for (let line = from; line <= lines.length && out.length < READ_LINES; line++) {
-        const body = lines[line - 1]!;
-        // One huge line (a minified bundle) is clipped too.
-        const clipped = body.length > READ_CHARS ? `${body.slice(0, READ_CHARS)} ... (line cut)` : body;
-        const numbered = `${line} ${clipped}`;
-        if (out.length && size + numbered.length > READ_CHARS) {
-          break;
-        }
-        out.push(numbered);
-        size += numbered.length + 1;
-      }
-      const to = from + out.length - 1;
+      const { text: out, to } = numberedLines(lines, from, READ_LINES, READ_CHARS);
       reads.push(`${path} lines ${from}-${to}`);
       return to < lines.length
-        ? `${out.join('\n')}\n... (lines ${from}-${to} of ${lines.length}; read from ${to + 1} for more)`
-        : out.join('\n');
+        ? `${out}\n... (lines ${from}-${to} of ${lines.length}; read from ${to + 1} for more)`
+        : out;
     },
   };
   return { tool, reads: () => [...reads] };

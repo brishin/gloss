@@ -32,7 +32,7 @@ import {
   EditRulesResponseSchema,
 } from './rules.ts';
 import { type GithubLogin, GithubLoginSchema, type SetupStatus, SetupStatusSchema } from './setup.ts';
-import type { SourceRef } from './source-ref.ts';
+import type { SourceRef, GithubRef } from './source-ref.ts';
 import { SourceRefSchema } from './source-ref.ts';
 import {
   type MergeRequest,
@@ -136,7 +136,7 @@ export interface GlossClient {
   /** Resolves a GitHub attachment URL (see `isGithubAssetUrl`) to one the browser can load. */
   asset(url: string): Promise<ResolvedAsset>;
   /** The stack a GitHub PR sits in (a stack of one when it has no neighbours). */
-  stack(ref: Extract<SourceRef, { kind: 'github-pr' }>): Promise<Stack>;
+  stack(ref: GithubRef): Promise<Stack>;
   /** A short name for a stack of two or more PRs, from its titles, branches and descriptions (cached on the backend). */
   stackName(stack: Stack): Promise<string>;
   /** An icon for a PR or stack's topic, from its titles (the backend's fast model picks it). */
@@ -150,7 +150,7 @@ export interface GlossClient {
   /** Collaborators of the repo matching `query`, who can be asked to review. */
   searchReviewers(owner: string, repo: string, query: string): Promise<ReviewerCandidate[]>;
   /** The PR's line comment threads already on GitHub, resolved ones too. */
-  threads(ref: Extract<SourceRef, { kind: 'github-pr' }>): Promise<ReviewThread[]>;
+  threads(ref: GithubRef): Promise<ReviewThread[]>;
   /** Replies to a thread as the backend's `gh` login; resolves with the new comment. */
   replyToThread(reply: ThreadReplyRequest): Promise<ThreadComment>;
   resolveThread(request: ThreadResolveRequest): Promise<void>;
@@ -191,12 +191,23 @@ export interface HttpGlossClientOptions {
   fetch?: typeof fetch;
 }
 
+/** A backend answer that is not 2xx; `message` is its body. */
 export class GlossHttpError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
     super(message);
     this.name = 'GlossHttpError';
     this.status = status;
+  }
+
+  /** The backend's words from its `{ error }` body (say, GitHub's reason for a refusal), else the body itself. */
+  get reason(): string {
+    try {
+      const { error } = JSON.parse(this.message) as { error?: unknown };
+      return typeof error === 'string' ? error : this.message;
+    } catch {
+      return this.message;
+    }
   }
 }
 

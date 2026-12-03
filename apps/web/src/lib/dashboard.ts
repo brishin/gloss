@@ -1,5 +1,6 @@
 import type { PullActivity, PullState, RecentTours, Reviewer } from '@gloss/protocol';
-import { serializeRef } from '@gloss/protocol';
+import { memberRef, serializeRef } from '@gloss/protocol';
+import { plural } from './tour-view.ts';
 
 /**
  * Whose move a PR is: the viewer's (review it, fix it, merge it), someone else's, a draft of the
@@ -28,8 +29,6 @@ export interface PullFacts {
   /** GitHub asks the viewer to review it. */
   requested: boolean;
 }
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 const VIEWER_REVIEW: Partial<Record<Reviewer['state'], string>> = {
   approved: 'You approved',
@@ -108,10 +107,7 @@ export function inboxFacts(recent: RecentTours): {
     }
     for (const member of tour.stack?.members ?? []) {
       if (member.activity) {
-        activity.set(
-          serializeRef({ kind: 'github-pr', owner: tour.stack!.owner, repo: tour.stack!.repo, number: member.number }),
-          member.activity,
-        );
+        activity.set(serializeRef(memberRef(tour.stack!, member.number)), member.activity);
       }
     }
   }

@@ -9,6 +9,7 @@ import type {
   StackMember,
   TourEvent,
   TourState,
+  GithubRef,
 } from '@gloss/protocol';
 import {
   describeRef,
@@ -16,6 +17,7 @@ import {
   initialTourState,
   reduceTourEvent,
   reviewProblem,
+  memberRef,
   serializeRef,
   tourFromState,
 } from '@gloss/protocol';
@@ -264,7 +266,7 @@ export type Cmd =
   | { type: 'LoadReview'; diffId: string }
   | { type: 'SaveReview'; diffId: string; saved: SavedReview }
   | { type: 'SubmitReview'; diffId: string; request: ReviewRequest }
-  | { type: 'FetchStack'; ref: Extract<SourceRef, { kind: 'github-pr' }> }
+  | { type: 'FetchStack'; ref: GithubRef }
   /** Keeps where a rail click left the rail, for the page it opens (session storage). */
   | { type: 'SaveRailAnchor'; anchor: RailAnchor }
   /**
@@ -382,6 +384,11 @@ export function currentPull(model: Model): StackMember | undefined {
   return ref.kind === 'github-pr' ? stack?.members.find((member) => member.number === ref.number) : undefined;
 }
 
+/** The PR that thread, reviewer and merge actions go to; none for a local diff or an exported page. */
+function actionRef(model: Model): GithubRef | undefined {
+  return model.ref.kind === 'github-pr' && !model.exported ? model.ref : undefined;
+}
+
 /** The PR `by` steps up (toward the top) or down the stack from this one, if there is one. */
 export function stackNeighbour(model: Model, by: Step): SourceRef | undefined {
   const { ref, stack } = model;
@@ -390,7 +397,7 @@ export function stackNeighbour(model: Model, by: Step): SourceRef | undefined {
   }
   const at = stack.members.findIndex((member) => member.number === ref.number);
   const target = at < 0 ? undefined : stack.members[at + by];
-  return target && { kind: 'github-pr', owner: stack.owner, repo: stack.repo, number: target.number };
+  return target && memberRef(stack, target.number);
 }
 
 /** Reviews go to GitHub, so only a PR with its diff loaded can be reviewed. */
@@ -538,7 +545,7 @@ function step(model: Model, msg: Msg): Next {
     case 'ThreadResolveClicked':
     case 'ThreadResolved':
     case 'ThreadActionFailed': {
-      const ref = model.ref.kind === 'github-pr' && !model.exported ? model.ref : undefined;
+      const ref = actionRef(model);
       const [threads, cmds] = updateThreads(model.threads, msg, ref);
       if (threads === model.threads) {
         return [model, cmds];
@@ -553,7 +560,7 @@ function step(model: Model, msg: Msg): Next {
     case 'ReviewerRemoved':
     case 'ReviewersChanged':
     case 'ReviewersFailed': {
-      const ref = model.ref.kind === 'github-pr' && !model.exported ? model.ref : undefined;
+      const ref = actionRef(model);
       const next = updateReviewers(model.reviewers, msg, ref, currentPull(model));
       const refetch: Cmd[] = next.refetch && ref ? [{ type: 'FetchStack', ref }] : [];
       return [{ ...withPull(model, next.pull), reviewers: next.state }, [...next.cmds, ...refetch]];
@@ -563,7 +570,7 @@ function step(model: Model, msg: Msg): Next {
     case 'MergeClicked':
     case 'MergeDone':
     case 'MergeFailed': {
-      const ref = model.ref.kind === 'github-pr' && !model.exported ? model.ref : undefined;
+      const ref = actionRef(model);
       const next = updateMerge(model.merge, msg, ref, currentPull(model), model.tour.meta?.headSha);
       const refetch: Cmd[] = next.refetch && ref ? [{ type: 'FetchStack', ref }] : [];
       return [{ ...withPull(model, next.pull), merge: next.state }, [...next.cmds, ...refetch]];

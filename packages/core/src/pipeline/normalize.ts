@@ -5,6 +5,7 @@ import type {
   DecisionWalk,
   Excerpt,
   FileChange,
+  HunkRow,
   GroupNotes,
   ResolvedGroup,
   Snippet,
@@ -12,7 +13,7 @@ import type {
   Walkthrough,
   WalkStep,
 } from '@gloss/protocol';
-import { sanitizeSvg } from '@gloss/protocol';
+import { hunkRows, sanitizeSvg, shownLines, showsRow } from '@gloss/protocol';
 import type * as v from 'valibot';
 import type {
   CallPathResultSchema,
@@ -23,27 +24,7 @@ import type {
 } from './prompts.ts';
 
 /** Line numbers each side of a hunk actually shows, so a note can only land on a visible line. */
-function visibleLines(hunk: FileChange['hunks'][number]): { additions: Set<number>; deletions: Set<number> } {
-  const additions = new Set<number>();
-  const deletions = new Set<number>();
-  let oldLine = hunk.oldStart;
-  let newLine = hunk.newStart;
-  for (const line of hunk.patch.split('\n')) {
-    const marker = line[0] ?? ' ';
-    if (marker === '\\') {
-      continue;
-    }
-    if (marker === '-') {
-      deletions.add(oldLine++);
-    } else if (marker === '+') {
-      additions.add(newLine++);
-    } else {
-      additions.add(newLine++);
-      deletions.add(oldLine++);
-    }
-  }
-  return { additions, deletions };
-}
+const visibleLines = (hunk: FileChange['hunks'][number]) => shownLines([hunk]);
 
 /** The hunk that shows `line` on `side`, preferring the one the model named. */
 function pinnedHunk(file: FileChange, hunkId: string, side: 'additions' | 'deletions', line: number) {
@@ -716,31 +697,6 @@ const MAX_LINKS = 3;
 const whole = (value: unknown) => (Number.isFinite(value) ? Math.floor(value as number) : 0);
 
 /**
- * Each row of a hunk by new-side position: a removed row sits at the new line after it.
- * A snippet `from`..`to` shows the rows at `from`..`to`, plus removed rows at `to + 1`, so
- * lines removed at the end of a hunk still show (`sliceHunk` in the web app does the same).
- */
-function hunkRows(hunk: FileChange['hunks'][number]): { at: number; kind: '+' | '-' | ' ' }[] {
-  const rows: { at: number; kind: '+' | '-' | ' ' }[] = [];
-  let newLine = hunk.newStart;
-  for (const line of hunk.patch.split('\n')) {
-    const marker = line[0] ?? ' ';
-    if (marker === '\\') {
-      continue;
-    }
-    if (marker === '-') {
-      rows.push({ at: newLine, kind: '-' });
-    } else {
-      rows.push({ at: newLine++, kind: marker === '+' ? '+' : ' ' });
-    }
-  }
-  return rows;
-}
-
-const shows = (row: { at: number; kind: string }, from: number, to: number) =>
-  row.at >= from && row.at <= (row.kind === '-' ? to + 1 : to);
-
-/**
  * A snippet the diff can show: a known file and the hunk that holds its focus (the id is only a
  * hint), its range clamped to that hunk and grown to hold the focus, then narrowed around the
  * focus to at most `MAX_SNIPPET_ROWS` rows (or dropped, when the focus alone shows more). A focus
@@ -763,7 +719,7 @@ export function normalizeSnippet(
   }
   let focus = whole(raw.focus);
   const holds = (hunk: FileChange['hunks'][number], line: number) =>
-    hunkRows(hunk).some((row) => row.kind !== '-' && row.at === line);
+    hunkRows(hunk).some((row) => row.kind !== '-' && row.newLine === line);
   // The focus wins over the id: a hint that names another hunk would move the marked line.
   const hinted = (candidate: FileChange['hunks'][number]) => candidate.id === raw.hunkId;
   const hunk =
@@ -775,18 +731,18 @@ export function normalizeSnippet(
     return 'is not in the diff';
   }
   const rows = hunkRows(hunk);
-  const lines = rows.filter((row) => row.kind !== '-').map((row) => row.at);
+  const lines = rows.filter((row) => row.kind !== '-').map((row) => row.newLine);
   const first = lines[0]!;
   const last = lines.at(-1)!;
   from = Math.min(Math.max(from, first), last);
   to = Math.max(Math.min(to, last), from);
   if (!lines.includes(focus)) {
-    focus = rows.find((row) => row.kind === '+' && row.at >= from && row.at <= to)?.at ?? from;
+    focus = rows.find((row) => row.kind === '+' && row.newLine >= from && row.newLine <= to)?.newLine ?? from;
   }
   from = Math.max(Math.min(from, focus), focus - maxRows);
   to = Math.min(Math.max(to, focus), focus + maxRows);
   // New-side lines in a hunk are consecutive, so narrowing is a step from the end farther from the focus.
-  const count = () => rows.filter((row) => shows(row, from, to)).length;
+  const count = () => rows.filter((row) => showsRow(row, from, to)).length;
   while (count() > maxRows && (from < focus || to > focus)) {
     if (to - focus >= focus - from) {
       to--;
@@ -1079,22 +1035,22 @@ const MAX_EXCERPT_LINES = 30;
  * `from` alone shows more. One pass: a kept line `p` as the end shows every row before the
  * next kept line (the rows removed right after `p` included).
  */
-function cappedEnd(rows: readonly { at: number; kind: string }[], from: number, to: number): number | undefined {
+function cappedEnd(rows: readonly HunkRow[], from: number, to: number): number | undefined {
   let count = 0;
   let best: number | undefined;
   let pending: number | undefined;
   for (const row of rows) {
-    if (row.at < from) {
+    if (row.newLine < from) {
       continue;
     }
     if (row.kind !== '-') {
       if (pending !== undefined && count <= MAX_EXCERPT_LINES) {
         best = pending;
       }
-      if (row.at > to || count > MAX_EXCERPT_LINES) {
+      if (row.newLine > to || count > MAX_EXCERPT_LINES) {
         return best;
       }
-      pending = row.at;
+      pending = row.newLine;
     }
     count++;
   }
@@ -1123,7 +1079,7 @@ function normalizeExcerpt(
   // since a hint that names another hunk would show unrelated code, and a range that starts on
   // the last line of one hunk means the next.
   const inRange = (candidate: FileChange['hunks'][number]) =>
-    hunkRows(candidate).filter((row) => row.kind !== '-' && row.at >= from && row.at <= to).length;
+    hunkRows(candidate).filter((row) => row.kind !== '-' && row.newLine >= from && row.newLine <= to).length;
   let hunk = file.hunks.find((candidate) => candidate.id === raw.hunkId);
   let most = hunk ? inRange(hunk) : 0;
   for (const candidate of file.hunks) {
@@ -1136,7 +1092,7 @@ function normalizeExcerpt(
     return undefined;
   }
   const rows = hunkRows(hunk);
-  const lines = rows.filter((row) => row.kind !== '-').map((row) => row.at);
+  const lines = rows.filter((row) => row.kind !== '-').map((row) => row.newLine);
   if (lines.length === 0) {
     return undefined;
   }
@@ -1147,7 +1103,7 @@ function normalizeExcerpt(
   }
   from = Math.max(from, first);
   to = Math.min(to, last);
-  const changed = rows.filter((row) => row.kind !== ' ' && shows(row, from, to)).map((row) => row.at);
+  const changed = rows.filter((row) => row.kind !== ' ' && showsRow(row, from, to)).map((row) => row.newLine);
   // Rows run in line order, so the first and last changed rows bound the change.
   if (changed.length) {
     from = Math.max(from, changed[0]! - EXCERPT_CONTEXT);

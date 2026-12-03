@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { githubRef, type GithubRef, PullFields } from './source-ref.ts';
 
 /** `queued` is an open PR in its base branch's merge queue. */
 export const PullStateSchema = v.picklist(['open', 'draft', 'queued', 'merged', 'closed']);
@@ -148,6 +149,16 @@ export const StackSchema = v.object({
 });
 export type Stack = v.InferOutput<typeof StackSchema>;
 
+/** The ref of one PR in a stack. */
+export function memberRef(stack: Pick<Stack, 'owner' | 'repo'>, number: number): GithubRef {
+  return githubRef({ owner: stack.owner, repo: stack.repo, number });
+}
+
+/** The ref of each PR in a stack, bottom first. */
+export function stackRefs(stack: Pick<Stack, 'owner' | 'repo' | 'members'>): GithubRef[] {
+  return stack.members.map((member) => memberRef(stack, member.number));
+}
+
 /**
  * Icons a PR or stack may wear on the dashboard: lucide names, picked by the backend's fast
  * model to fit its topic. The app draws each of them.
@@ -283,9 +294,7 @@ export type StackName = v.InferOutput<typeof StackNameSchema>;
  * a team is its `org/slug`.
  */
 export const ReviewersRequestSchema = v.object({
-  owner: v.string(),
-  repo: v.string(),
-  number: v.number(),
+  ...PullFields,
   add: v.optional(v.array(v.object({ login: v.pipe(v.string(), v.minLength(1)), team: v.optional(v.boolean()) }))),
   remove: v.optional(v.array(v.object({ login: v.pipe(v.string(), v.minLength(1)), team: v.optional(v.boolean()) }))),
 });
@@ -304,9 +313,7 @@ export type ReviewersResult = v.InferOutput<typeof ReviewersResultSchema>;
  * auto-merge off, `dequeue` leaves the merge queue. `headOid` is the commit the reader saw.
  */
 export const MergeRequestSchema = v.object({
-  owner: v.string(),
-  repo: v.string(),
-  number: v.number(),
+  ...PullFields,
   action: v.picklist(['now', 'ready', 'cancel', 'dequeue']),
   headOid: v.optional(v.string()),
 });

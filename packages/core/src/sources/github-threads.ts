@@ -1,8 +1,5 @@
-import type { ReviewThread, SourceRef, ThreadComment, ThreadReplyRequest, ThreadResolveRequest } from '@gloss/protocol';
-import { CommandError } from './exec.ts';
-import { ghJson } from './github.ts';
-
-type GithubRef = Extract<SourceRef, { kind: 'github-pr' }>;
+import type { ReviewThread, ThreadComment, ThreadReplyRequest, ThreadResolveRequest, GithubRef } from '@gloss/protocol';
+import { ghAct, ghJson, graphqlArgs } from './github.ts';
 
 const COMMENT_FIELDS = 'id author { login avatarUrl(size: 48) } body createdAt url';
 
@@ -99,21 +96,7 @@ export async function fetchReviewThreads(
   ref: GithubRef,
   signal?: AbortSignal,
   query: (after: string | undefined) => Promise<ThreadsPage> = (after) =>
-    ghJson(
-      [
-        'graphql',
-        '-f',
-        `query=${THREADS_QUERY}`,
-        '-f',
-        `owner=${ref.owner}`,
-        '-f',
-        `repo=${ref.repo}`,
-        '-F',
-        `number=${ref.number}`,
-        ...(after ? ['-f', `after=${after}`] : []),
-      ],
-      signal,
-    ),
+    ghJson(graphqlArgs(THREADS_QUERY, { owner: ref.owner, repo: ref.repo, number: ref.number, after }), signal),
 ): Promise<ReviewThread[]> {
   const threads: ReviewThread[] = [];
   let after: string | undefined;
@@ -131,24 +114,9 @@ export async function fetchReviewThreads(
   return threads;
 }
 
-/** `gh api graphql` with variables; GitHub's refusal becomes the error message. */
+/** A GraphQL mutation as the user's `gh` login; GitHub's refusal becomes the error message. */
 async function mutate<T>(text: string, variables: Record<string, string>, signal?: AbortSignal): Promise<T> {
-  try {
-    return await ghJson<T>(
-      [
-        'graphql',
-        '-f',
-        `query=${text}`,
-        ...Object.entries(variables).flatMap(([key, value]) => ['-f', `${key}=${value}`]),
-      ],
-      signal,
-    );
-  } catch (error) {
-    if (error instanceof CommandError && error.stderr.trim()) {
-      throw new Error(error.stderr.trim().replace(/^gh: /, ''), { cause: error });
-    }
-    throw error;
-  }
+  return JSON.parse(await ghAct(graphqlArgs(text, variables), signal)) as T;
 }
 
 const REPLY_MUTATION = `mutation($thread: ID!, $body: String!) {

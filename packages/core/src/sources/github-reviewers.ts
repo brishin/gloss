@@ -1,7 +1,6 @@
-import type { ReviewerCandidate, ReviewersRequest, ReviewersResult } from '@gloss/protocol';
-import { CommandError } from './exec.ts';
+import { githubRef, type ReviewerCandidate, type ReviewersRequest, type ReviewersResult } from '@gloss/protocol';
 import { githubStackLookup } from './github-stack.ts';
-import { gh, ghJson } from './github.ts';
+import { ghAct, ghJson, graphqlArgs } from './github.ts';
 
 type Who = NonNullable<ReviewersRequest['add']>[number];
 
@@ -16,18 +15,6 @@ export function reviewersPayload(who: readonly Who[]) {
   };
 }
 
-/** GitHub's refusal (say, someone without access to the repo) as the error message. */
-async function call(args: string[], signal: AbortSignal | undefined, input: string): Promise<void> {
-  try {
-    await gh(args, signal, input);
-  } catch (error) {
-    if (error instanceof CommandError && error.stderr.trim()) {
-      throw new Error(error.stderr.trim().replace(/^gh: /, ''), { cause: error });
-    }
-    throw error;
-  }
-}
-
 /**
  * Asks for reviews, or withdraws asks, as the user's `gh` login, then reads the PR again: the
  * answer is GitHub's list of reviewers and suggestions after the change, not a guess at it.
@@ -38,12 +25,12 @@ export async function requestGithubReviewers(
 ): Promise<ReviewersResult> {
   const path = `repos/${request.owner}/${request.repo}/pulls/${request.number}/requested_reviewers`;
   if (request.add?.length) {
-    await call(['--method', 'POST', path, '--input', '-'], signal, JSON.stringify(reviewersPayload(request.add)));
+    await ghAct(['--method', 'POST', path, '--input', '-'], signal, JSON.stringify(reviewersPayload(request.add)));
   }
   if (request.remove?.length) {
-    await call(['--method', 'DELETE', path, '--input', '-'], signal, JSON.stringify(reviewersPayload(request.remove)));
+    await ghAct(['--method', 'DELETE', path, '--input', '-'], signal, JSON.stringify(reviewersPayload(request.remove)));
   }
-  const ref = { kind: 'github-pr', owner: request.owner, repo: request.repo, number: request.number } as const;
+  const ref = githubRef(request);
   const pull = await githubStackLookup(ref, signal).pull(request.number);
   return { reviewers: pull.reviewers ?? [], suggestedReviewers: pull.suggestedReviewers ?? [] };
 }
@@ -70,20 +57,7 @@ export async function searchGithubReviewers(
   query: string,
   signal?: AbortSignal,
 ): Promise<ReviewerCandidate[]> {
-  const json = await ghJson<CandidatesJson>(
-    [
-      'graphql',
-      '-f',
-      `query=${CANDIDATES_QUERY}`,
-      '-f',
-      `owner=${owner}`,
-      '-f',
-      `repo=${repo}`,
-      '-f',
-      `search=${query}`,
-    ],
-    signal,
-  );
+  const json = await ghJson<CandidatesJson>(graphqlArgs(CANDIDATES_QUERY, { owner, repo, search: query }), signal);
   return (json.data?.repository?.assignableUsers?.nodes ?? []).flatMap((node) =>
     node ? [{ login: node.login, ...(node.name ? { name: node.name } : {}) }] : [],
   );

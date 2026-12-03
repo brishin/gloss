@@ -1,4 +1,4 @@
-import type { Reviewer, ReviewerCandidate, ReviewersResult, StackMember } from '@gloss/protocol';
+import type { PullTarget, Reviewer, ReviewerCandidate, ReviewersResult, StackMember } from '@gloss/protocol';
 
 /** Who is asked: a user's login, or a team's `org/slug`. */
 export interface Who {
@@ -42,15 +42,9 @@ export type ReviewersMsg =
   | { type: 'ReviewersChanged'; result: ReviewersResult }
   | { type: 'ReviewersFailed'; error: string };
 
-export interface PullRef {
-  owner: string;
-  repo: string;
-  number: number;
-}
-
 export type ReviewersCmd =
-  | { type: 'SearchReviewers'; ref: PullRef; query: string }
-  | { type: 'ChangeReviewers'; ref: PullRef; add?: readonly Who[]; remove?: readonly Who[] };
+  | { type: 'SearchReviewers'; ref: PullTarget; query: string }
+  | { type: 'ChangeReviewers'; ref: PullTarget; add?: readonly Who[]; remove?: readonly Who[] };
 
 /**
  * The picker's state, and the PR as it should show now: an ask shows as pending at once, and a
@@ -61,7 +55,7 @@ export type ReviewersCmd =
 export function updateReviewers(
   state: ReviewersModel,
   msg: ReviewersMsg,
-  ref: PullRef | undefined,
+  ref: PullTarget | undefined,
   pull: StackMember | undefined,
 ): { state: ReviewersModel; pull?: StackMember; cmds: ReviewersCmd[]; refetch?: boolean } {
   switch (msg.type) {
@@ -128,7 +122,7 @@ export function updateReviewers(
 }
 
 /** Sends a change now, or after the one on its way. */
-function send(state: ReviewersModel, ref: PullRef, change: Change): { state: ReviewersModel; cmds: ReviewersCmd[] } {
+function send(state: ReviewersModel, ref: PullTarget, change: Change): { state: ReviewersModel; cmds: ReviewersCmd[] } {
   return state.sending
     ? { state: { ...state, queued: [...state.queued, change] }, cmds: [] }
     : { state: { ...state, sending: true }, cmds: [{ type: 'ChangeReviewers', ref, ...change }] };

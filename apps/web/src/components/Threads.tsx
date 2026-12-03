@@ -9,7 +9,7 @@ import { XIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { githubBodyToMarkdown } from '../lib/github-markdown.ts';
 import { isFolded, type ThreadsModel } from '../lib/threads-model.ts';
-import { ago, splitPath } from '../lib/tour-view.ts';
+import { ago, reviewerAvatar, splitPath } from '../lib/tour-view.ts';
 import { submitKeys } from './ReviewComments.tsx';
 
 /** What a thread under its line can do; `act` is false when nothing can be sent (an export). */
@@ -28,7 +28,7 @@ function Face({ comment, size = 20 }: { comment: ThreadComment; size?: number })
   return (
     <img
       className="thread-face"
-      src={comment.avatar ?? `https://github.com/${encodeURIComponent(comment.author)}.png?size=${size * 2}`}
+      src={reviewerAvatar({ login: comment.author, avatar: comment.avatar }, size)}
       alt=""
       title={comment.author}
       width={size}

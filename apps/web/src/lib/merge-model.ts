@@ -1,5 +1,5 @@
-import type { MergeMethod, MergeRequest, StackMember } from '@gloss/protocol';
-import type { PullRef } from './reviewers-model.ts';
+import type { MergeMethod, MergeRequest, PullTarget, StackMember } from '@gloss/protocol';
+import { plural } from './tour-view.ts';
 
 export type MergeAction = MergeRequest['action'];
 
@@ -23,7 +23,7 @@ export type MergeMsg =
 
 export type MergeCmd = {
   type: 'MergePull';
-  ref: PullRef;
+  ref: PullTarget;
   action: MergeAction;
   headOid?: string;
 };
@@ -36,7 +36,7 @@ export type MergeCmd = {
 export function updateMerge(
   state: MergeModel,
   msg: MergeMsg,
-  ref: PullRef | undefined,
+  ref: PullTarget | undefined,
   pull: StackMember | undefined,
   /** The head commit the tour read: a newer push must not merge unseen. */
   headOid: string | undefined,
@@ -116,8 +116,6 @@ export function aboutTime(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   return minutes < 90 ? `about ${minutes} min` : `about ${Math.round(minutes / 60)} h`;
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
  * What the Merge panel says for a PR: what is left (checks, review, the base), then the one
