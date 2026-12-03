@@ -96,6 +96,7 @@ import {
   DefineWithFilesSchema,
   FOLLOWUP_SYSTEM,
   FollowupSchema,
+  jsonShaped,
   NOTES_SYSTEM,
   NotesSchema,
   PROMPTS_VERSION,
@@ -242,11 +243,18 @@ const tourProgram = Effect.fnUntraced(function* (
   const sourceKey = serializeRef(ref);
 
   /** Returns the cached value for `request`, or runs `effect` and caches its result. */
-  const cached = <T, E>(kind: CacheKind, request: unknown, effect: Effect.Effect<T, E>, modelId?: string) =>
+  /** `usable` rejects a cached value that a fixed schema now refuses, so it is asked for again. */
+  const cached = <T, E>(
+    kind: CacheKind,
+    request: unknown,
+    effect: Effect.Effect<T, E>,
+    modelId?: string,
+    usable?: (value: T) => boolean,
+  ) =>
     Effect.suspend(() => {
       const key = hashOf({ kind, request });
       const hit = options.force ? undefined : cache.get<T>(key);
-      if (hit !== undefined) {
+      if (hit !== undefined && (!usable || usable(hit))) {
         return Effect.succeed({ value: hit, hit: true });
       }
       return effect.pipe(
@@ -283,7 +291,9 @@ const tourProgram = Effect.fnUntraced(function* (
   );
   const ruleSets = [...repoConfig.decisionRules, ...userRuleSets];
   const tourKey = tourCacheKey(sourceKey, fingerprint, models, ruleSets);
-  const cachedTour = options.force ? undefined : cache.get<Tour>(tourKey);
+  const stored = options.force ? undefined : cache.get<Tour>(tourKey);
+  // A tour whose define call sent JSON as its summary is run again, from the define call on.
+  const cachedTour = stored?.overallSummary && jsonShaped(stored.overallSummary) ? undefined : stored;
   send({ type: 'job.started', ref, sourceKey, pipelineVersion: PIPELINE_VERSION, models, cached: !!cachedTour });
   if (cachedTour) {
     for (const step of cache.get<TraceStep[]>(traceCacheKey(tourKey)) ?? []) {
@@ -553,6 +563,7 @@ const tourProgram = Effect.fnUntraced(function* (
         resultName: 'groups',
       }),
       models.define,
+      (value) => !jsonShaped(value.overallSummary),
     ).pipe(
       Effect.catchTag('ModelError', (error) => {
         stage('define', 'failed');
