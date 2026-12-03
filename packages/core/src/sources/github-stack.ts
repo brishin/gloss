@@ -9,7 +9,7 @@ import type {
   SuggestedReviewer,
   GithubRef,
 } from '@gloss/protocol';
-import { ghJson, ghPaginated, graphqlArgs, pullState } from './github.ts';
+import { ghJson, ghPaginated, graphqlArgs, graphqlPullState, pullState } from './github.ts';
 
 /** Longest chain gloss walks; past it the stack is cut, never looped. */
 export const MAX_STACK = 12;
@@ -456,12 +456,7 @@ export function githubStackLookup(ref: GithubRef, signal?: AbortSignal): StackLo
       if (!pull) {
         throw new Error(`No pull request #${number} in ${ref.owner}/${ref.repo}`);
       }
-      const state = pullState({
-        open: pull.state === 'OPEN',
-        merged: pull.state === 'MERGED',
-        draft: pull.isDraft,
-        queued: pull.isInMergeQueue,
-      });
+      const state = graphqlPullState(pull);
       const queue = state === 'queued' ? pull.mergeQueueEntry : null;
       const blurb = blurbOf(pull.body);
       const reviewers = reviewersOf(

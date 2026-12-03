@@ -210,6 +210,19 @@ export function pullState(pull: { open: boolean; merged: boolean; draft?: boolea
   return pull.queued ? 'queued' : pull.draft ? 'draft' : 'open';
 }
 
+/** The state of a PR as GraphQL gives it. */
+export const graphqlPullState = (pull: {
+  state: 'OPEN' | 'CLOSED' | 'MERGED';
+  isDraft: boolean;
+  isInMergeQueue?: boolean;
+}): PullState =>
+  pullState({
+    open: pull.state === 'OPEN',
+    merged: pull.state === 'MERGED',
+    draft: pull.isDraft,
+    queued: pull.isInMergeQueue,
+  });
+
 /** A PR's author and current state, as the side rail shows them. */
 export interface PullSummary {
   author?: string;
@@ -270,12 +283,7 @@ export async function githubPulls(
     batch.forEach((ref, index) => {
       const pull = json.data?.[`p${index}`]?.pullRequest;
       if (pull) {
-        const state = pullState({
-          open: pull.state === 'OPEN',
-          merged: pull.state === 'MERGED',
-          draft: pull.isDraft,
-          queued: pull.isInMergeQueue,
-        });
+        const state = graphqlPullState(pull);
         pulls.set(serializeRef(ref), { ...(pull.author?.login ? { author: pull.author.login } : {}), state });
       }
     });
@@ -503,12 +511,7 @@ export function inboxTours(
   const member = (node: InboxNode): StackMember => ({
     number: node.number,
     title: node.title,
-    state: pullState({
-      open: node.state === 'OPEN',
-      merged: node.state === 'MERGED',
-      draft: node.isDraft,
-      queued: node.isInMergeQueue,
-    }),
+    state: graphqlPullState(node),
     ...(node.author?.login ? { author: node.author.login } : {}),
     baseRef: node.baseRefName,
     headRef: node.headRefName,

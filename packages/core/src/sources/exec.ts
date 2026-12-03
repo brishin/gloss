@@ -25,6 +25,16 @@ export interface RunOptions {
   signal?: AbortSignal;
 }
 
+/** The C locale and no pager or colour, so output parses the same everywhere. */
+const commandEnv = (options: RunOptions) => ({
+  ...process.env,
+  LC_ALL: 'C',
+  GIT_PAGER: 'cat',
+  GH_PAGER: 'cat',
+  NO_COLOR: '1',
+  ...options.env,
+});
+
 /** Runs a command without a shell, in the C locale so output parses the same everywhere. */
 export function run(command: string, args: readonly string[], options: RunOptions = {}): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -35,7 +45,7 @@ export function run(command: string, args: readonly string[], options: RunOption
         cwd: options.cwd,
         maxBuffer: MAX_BUFFER,
         signal: options.signal,
-        env: { ...process.env, LC_ALL: 'C', GIT_PAGER: 'cat', GH_PAGER: 'cat', NO_COLOR: '1', ...options.env },
+        env: commandEnv(options),
       },
       (error, stdout, stderr) => {
         if (error) {
@@ -86,7 +96,7 @@ export function runBytes(command: string, args: readonly string[], options: RunO
         encoding: 'buffer',
         maxBuffer: MAX_BUFFER,
         signal: options.signal,
-        env: { ...process.env, LC_ALL: 'C', GIT_PAGER: 'cat', ...options.env },
+        env: commandEnv(options),
       },
       (error, stdout, stderr) => {
         if (error) {
