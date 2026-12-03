@@ -179,18 +179,15 @@ function run(cmd: Cmd, router: AnyRouter): Stream.Stream<Msg, never, Gloss> {
         ),
       );
     case 'SubmitReview':
-      return Stream.fromEffect(
-        request((client) => client.review(cmd.request)).pipe(
-          Effect.match({
-            onSuccess: ({ url }): Msg => ({
-              type: 'ReviewSent',
-              diffId: cmd.diffId,
-              verdict: cmd.request.verdict,
-              url,
-            }),
-            onFailure: ({ cause }): Msg => ({ type: 'ReviewFailed', diffId: cmd.diffId, error: reviewError(cause) }),
-          }),
-        ),
+      return act(
+        (client) => client.review(cmd.request),
+        ({ url }): Msg => ({
+          type: 'ReviewSent',
+          diffId: cmd.diffId,
+          verdict: cmd.request.verdict,
+          url,
+        }),
+        (error): Msg => ({ type: 'ReviewFailed', diffId: cmd.diffId, error }),
       );
     case 'SaveViewed':
       // Storage unavailable (private window): viewed state lasts for this page only.
@@ -276,72 +273,56 @@ function run(cmd: Cmd, router: AnyRouter): Stream.Stream<Msg, never, Gloss> {
         ),
       );
     case 'ChangeReviewers':
-      return Stream.fromEffect(
-        request((client) =>
+      return act(
+        (client) =>
           client.requestReviewers({
             ...pullTarget(cmd.ref),
             ...(cmd.add ? { add: [...cmd.add] } : {}),
             ...(cmd.remove ? { remove: [...cmd.remove] } : {}),
           }),
-        ).pipe(
-          Effect.match({
-            onSuccess: (result): Msg => ({ type: 'ReviewersChanged', result }),
-            onFailure: ({ cause }): Msg => ({ type: 'ReviewersFailed', error: reviewError(cause) }),
-          }),
-        ),
+        (result): Msg => ({ type: 'ReviewersChanged', result }),
+        (error): Msg => ({ type: 'ReviewersFailed', error }),
       );
     case 'MergePull':
-      return Stream.fromEffect(
-        request((client) =>
+      return act(
+        (client) =>
           client.merge({
             ...pullTarget(cmd.ref),
             action: cmd.action,
             ...(cmd.headOid ? { headOid: cmd.headOid } : {}),
           }),
-        ).pipe(
-          Effect.match({
-            onSuccess: (pull): Msg => ({ type: 'MergeDone', pull }),
-            onFailure: ({ cause }): Msg => ({ type: 'MergeFailed', error: reviewError(cause) }),
-          }),
-        ),
+        (pull): Msg => ({ type: 'MergeDone', pull }),
+        (error): Msg => ({ type: 'MergeFailed', error }),
       );
     case 'ReplyToThread':
-      return Stream.fromEffect(
-        request((client) =>
+      return act(
+        (client) =>
           client.replyToThread({
             ...pullTarget(cmd.ref),
             threadId: cmd.threadId,
             body: cmd.body,
           }),
-        ).pipe(
-          Effect.match({
-            onSuccess: (comment): Msg => ({ type: 'ReplySent', threadId: cmd.threadId, comment }),
-            onFailure: ({ cause }): Msg => ({
-              type: 'ThreadActionFailed',
-              threadId: cmd.threadId,
-              error: reviewError(cause),
-            }),
-          }),
-        ),
+        (comment): Msg => ({ type: 'ReplySent', threadId: cmd.threadId, comment }),
+        (error): Msg => ({
+          type: 'ThreadActionFailed',
+          threadId: cmd.threadId,
+          error,
+        }),
       );
     case 'ResolveThread':
-      return Stream.fromEffect(
-        request((client) =>
+      return act(
+        (client) =>
           client.resolveThread({
             ...pullTarget(cmd.ref),
             threadId: cmd.threadId,
             resolved: cmd.resolved,
           }),
-        ).pipe(
-          Effect.match({
-            onSuccess: (): Msg => ({ type: 'ThreadResolved', threadId: cmd.threadId, resolved: cmd.resolved }),
-            onFailure: ({ cause }): Msg => ({
-              type: 'ThreadActionFailed',
-              threadId: cmd.threadId,
-              error: reviewError(cause),
-            }),
-          }),
-        ),
+        (): Msg => ({ type: 'ThreadResolved', threadId: cmd.threadId, resolved: cmd.resolved }),
+        (error): Msg => ({
+          type: 'ThreadActionFailed',
+          threadId: cmd.threadId,
+          error,
+        }),
       );
     case 'OpenRef':
       return once(Effect.sync(() => void navigateToRef(router, cmd.ref)));
@@ -432,13 +413,20 @@ function once<E, R>(effect: Effect.Effect<Msg | void, E, R>): Stream.Stream<Msg,
 const viewedKey = (diffId: string) => `gloss.viewed.${diffId}`;
 const reviewKey = (diffId: string) => `gloss.review.${diffId}`;
 
+/** A change made on GitHub through the backend: its answer's message, or the one for GitHub's refusal. */
+function act<A>(
+  f: (client: GlossClient) => Promise<A>,
+  done: (value: A) => Msg,
+  failed: (error: string) => Msg,
+): Stream.Stream<Msg, never, Gloss> {
+  return Stream.fromEffect(
+    request(f).pipe(Effect.match({ onSuccess: done, onFailure: ({ cause }) => failed(reviewError(cause)) })),
+  );
+}
+
 /** The backend answers a refused review with `{ error }`; show GitHub's reason, not the envelope. */
 function reviewError(cause: unknown): string {
-  if (cause instanceof GlossHttpError) {
-    const parsed = storage(() => JSON.parse(cause.message) as { error?: unknown });
-    return typeof parsed?.error === 'string' ? parsed.error : cause.message;
-  }
-  return describeError(cause).title;
+  return cause instanceof GlossHttpError ? cause.reason : describeError(cause).title;
 }
 
 function storage<A>(f: () => A): A | undefined {

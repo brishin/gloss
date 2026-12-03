@@ -16,11 +16,7 @@ function reason(failure: Cause.Cause<GlossRequestError>): string {
   const error = Cause.squash(failure);
   const cause = error instanceof GlossRequestError ? error.cause : error;
   if (cause instanceof GlossHttpError) {
-    try {
-      return (JSON.parse(cause.message) as { error: string }).error;
-    } catch {
-      return cause.message;
-    }
+    return cause.reason;
   }
   return cause instanceof Error ? cause.message : String(cause);
 }

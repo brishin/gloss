@@ -191,12 +191,23 @@ export interface HttpGlossClientOptions {
   fetch?: typeof fetch;
 }
 
+/** A backend answer that is not 2xx; `message` is its body. */
 export class GlossHttpError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
     super(message);
     this.name = 'GlossHttpError';
     this.status = status;
+  }
+
+  /** The backend's words from its `{ error }` body (say, GitHub's reason for a refusal), else the body itself. */
+  get reason(): string {
+    try {
+      const { error } = JSON.parse(this.message) as { error?: unknown };
+      return typeof error === 'string' ? error : this.message;
+    } catch {
+      return this.message;
+    }
   }
 }
 
