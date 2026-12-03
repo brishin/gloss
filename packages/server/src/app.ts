@@ -149,10 +149,20 @@ function pageOrigin(c: Context): string {
 /** The gloss HTTP API: start a tour, stream its events (SSE or NDJSON), fetch diffs. */
 export function createApp({ runtime, health, token, corsOrigins = [], setup, update, autoTours }: AppOptions): Hono {
   const app = new Hono();
-  const run = <A>(
-    effect: Effect.Effect<A, never, Jobs | TourCache | Logins | Repos | ModelClient | RepoClones>,
-    signal?: AbortSignal,
-  ) => runtime.runPromise(effect, { signal });
+  type Services = Jobs | TourCache | Logins | Repos | ModelClient | RepoClones;
+  const run = <A>(effect: Effect.Effect<A, never, Services>, signal?: AbortSignal) =>
+    runtime.runPromise(effect, { signal });
+  /** The effect's value as JSON, or its error as `{ error }` with 502: GitHub or the model failed, not the request. */
+  const answer = <A>(c: Context, effect: Effect.Effect<A, { message: string }, Services>, signal?: AbortSignal) =>
+    run(
+      effect.pipe(
+        Effect.match({
+          onSuccess: (value) => c.json(value as object),
+          onFailure: (error) => c.json({ error: error.message }, 502),
+        }),
+      ),
+      signal,
+    );
   if (corsOrigins.length) {
     app.use('/api/*', cors({ origin: corsOrigins, allowHeaders: ['Authorization', 'Content-Type', 'Last-Event-ID'] }));
   }
@@ -417,25 +427,27 @@ export function createApp({ runtime, health, token, corsOrigins = [], setup, upd
     return asset ? c.json(asset) : c.json({ error: 'Unknown asset' }, 404);
   });
 
-  app.get('/api/stack', async (c) => {
+  /** The PR named by `?owner=&repo=&number=`, or undefined when one is missing or not a PR number. */
+  const pullQuery = (c: Context): GithubRef | undefined => {
     const parsed = v.safeParse(SourceRefSchema, {
       kind: 'github-pr',
       owner: c.req.query('owner'),
       repo: c.req.query('repo'),
       number: Number(c.req.query('number')),
     });
-    if (!parsed.success || parsed.output.kind !== 'github-pr') {
+    return parsed.success && parsed.output.kind === 'github-pr' ? parsed.output : undefined;
+  };
+
+  app.get('/api/stack', async (c) => {
+    const ref = pullQuery(c);
+    if (!ref) {
       return c.json({ error: 'Expected owner, repo and number' }, 400);
     }
-    const ref = parsed.output;
     // Not cached: stacks change as PRs merge and retarget.
-    return run(
+    return answer(
+      c,
       Repos.use((repos) => repos.stack(ref)).pipe(
         Effect.tap((stack) => TourCache.use((cache) => Effect.sync(() => cache.recordStack(stack)))),
-        Effect.match({
-          onSuccess: (stack) => c.json(stack),
-          onFailure: (error) => c.json({ error: error.message }, 502),
-        }),
       ),
       c.req.raw.signal,
     );
@@ -463,15 +475,7 @@ export function createApp({ runtime, health, token, corsOrigins = [], setup, upd
     if (!parsed.success || parsed.output.members.length < 2) {
       return c.json({ error: 'Expected a stack of two or more PRs' }, 400);
     }
-    return run(
-      nameStack(parsed.output).pipe(
-        Effect.match({
-          onSuccess: (name) => c.json({ name }),
-          onFailure: (error) => c.json({ error: error.message }, 502),
-        }),
-      ),
-      c.req.raw.signal,
-    );
+    return answer(c, nameStack(parsed.output).pipe(Effect.map((name) => ({ name }))), c.req.raw.signal);
   });
 
   // A POST for the same reason as stack names: it spends model tokens, so only the app may ask.
@@ -483,15 +487,7 @@ export function createApp({ runtime, health, token, corsOrigins = [], setup, upd
     if (!parsed.success) {
       return c.json({ error: 'Expected the titles of a PR or stack' }, 400);
     }
-    return run(
-      pickTopicIcon(parsed.output).pipe(
-        Effect.match({
-          onSuccess: (icon) => c.json({ icon }),
-          onFailure: (error) => c.json({ error: error.message }, 502),
-        }),
-      ),
-      c.req.raw.signal,
-    );
+    return answer(c, pickTopicIcon(parsed.output).pipe(Effect.map((icon) => ({ icon }))), c.req.raw.signal);
   });
 
   app.post('/api/reviews', async (c) => {
@@ -507,13 +503,9 @@ export function createApp({ runtime, health, token, corsOrigins = [], setup, upd
       return c.json({ error: problem }, 400);
     }
     // Not interrupted with the request: once sent, a review should land even if the tab closes.
-    return run(
-      Repos.use((repos) => repos.review(parsed.output)).pipe(
-        Effect.match({
-          onSuccess: (result) => c.json(result),
-          onFailure: (error) => c.json({ error: error.message }, 502),
-        }),
-      ),
+    return answer(
+      c,
+      Repos.use((repos) => repos.review(parsed.output)),
     );
   });
 
@@ -526,13 +518,9 @@ export function createApp({ runtime, health, token, corsOrigins = [], setup, upd
     if (!parsed.success || !(parsed.output.add?.length || parsed.output.remove?.length)) {
       return c.json({ error: 'Expected reviewers to add or remove' }, 400);
     }
-    return run(
-      Repos.use((repos) => repos.requestReviewers(parsed.output)).pipe(
-        Effect.match({
-          onSuccess: (result) => c.json(result),
-          onFailure: (error) => c.json({ error: error.message }, 502),
-        }),
-      ),
+    return answer(
+      c,
+      Repos.use((repos) => repos.requestReviewers(parsed.output)),
     );
   });
 
@@ -545,13 +533,9 @@ export function createApp({ runtime, health, token, corsOrigins = [], setup, upd
     if (!parsed.success) {
       return c.json({ error: 'Expected a pull request and a merge action' }, 400);
     }
-    return run(
-      Repos.use((repos) => repos.merge(parsed.output)).pipe(
-        Effect.match({
-          onSuccess: (pull) => c.json(pull),
-          onFailure: (error) => c.json({ error: error.message }, 502),
-        }),
-      ),
+    return answer(
+      c,
+      Repos.use((repos) => repos.merge(parsed.output)),
     );
   });
 
@@ -565,37 +549,23 @@ export function createApp({ runtime, health, token, corsOrigins = [], setup, upd
     if (!query) {
       return c.json([]);
     }
-    return run(
-      Repos.use((repos) => repos.searchReviewers(owner, repo, query)).pipe(
-        Effect.match({
-          onSuccess: (candidates) => c.json(candidates),
-          onFailure: (error) => c.json({ error: error.message }, 502),
-        }),
-      ),
+    return answer(
+      c,
+      Repos.use((repos) => repos.searchReviewers(owner, repo, query)),
       c.req.raw.signal,
     );
   });
 
   app.get('/api/threads', async (c) => {
-    const parsed = v.safeParse(SourceRefSchema, {
-      kind: 'github-pr',
-      owner: c.req.query('owner'),
-      repo: c.req.query('repo'),
-      number: Number(c.req.query('number')),
-    });
-    if (!parsed.success || parsed.output.kind !== 'github-pr') {
+    const ref = pullQuery(c);
+    if (!ref) {
       return c.json({ error: 'Expected owner, repo and number' }, 400);
     }
-    const ref = parsed.output;
     // Comments come and go between page loads, so neither side may cache them.
     c.header('Cache-Control', 'no-store');
-    return run(
-      Repos.use((repos) => repos.threads(ref)).pipe(
-        Effect.match({
-          onSuccess: (threads) => c.json(threads),
-          onFailure: (error) => c.json({ error: error.message }, 502),
-        }),
-      ),
+    return answer(
+      c,
+      Repos.use((repos) => repos.threads(ref)),
       c.req.raw.signal,
     );
   });
@@ -609,13 +579,9 @@ export function createApp({ runtime, health, token, corsOrigins = [], setup, upd
     if (!parsed.success) {
       return c.json({ error: 'Invalid reply', issues: v.flatten(parsed.issues) }, 400);
     }
-    return run(
-      Repos.use((repos) => repos.replyToThread(parsed.output)).pipe(
-        Effect.match({
-          onSuccess: (comment) => c.json(comment),
-          onFailure: (error) => c.json({ error: error.message }, 502),
-        }),
-      ),
+    return answer(
+      c,
+      Repos.use((repos) => repos.replyToThread(parsed.output)),
     );
   });
 
@@ -627,14 +593,7 @@ export function createApp({ runtime, health, token, corsOrigins = [], setup, upd
     if (!parsed.success) {
       return c.json({ error: 'Invalid request', issues: v.flatten(parsed.issues) }, 400);
     }
-    return run(
-      Repos.use((repos) => repos.resolveThread(parsed.output)).pipe(
-        Effect.match({
-          onSuccess: () => c.json({ ok: true }),
-          onFailure: (error) => c.json({ error: error.message }, 502),
-        }),
-      ),
-    );
+    return answer(c, Repos.use((repos) => repos.resolveThread(parsed.output)).pipe(Effect.map(() => ({ ok: true }))));
   });
 
   /** The provider logins, as the runtime's `Logins` layer scopes them. */
