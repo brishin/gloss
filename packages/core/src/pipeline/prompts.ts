@@ -36,8 +36,17 @@ const groupsField = <T extends v.GenericSchema>(entry: T) =>
     ),
   );
 
+/**
+ * Whether a summary is JSON rather than prose. The define model sometimes sends one, such as
+ * `{"x":0}` or `{"text":"..."}`; the check sends it back to the model as a submit error.
+ */
+export function jsonShaped(text: string): boolean {
+  return /^\s*[[{]/.test(text);
+}
+
 const overallSummary = v.pipe(
   v.string(),
+  v.check((text) => !jsonShaped(text), 'Write overallSummary as Markdown prose, not JSON.'),
   v.description(
     'One sentence on what changes and why, adding to the title rather than repeating it. Then where to focus: the logic most likely to be wrong and how it could fail, not what a compiler or CI would catch. 2-4 sentences, under 80 words. Rendered as Markdown.',
   ),

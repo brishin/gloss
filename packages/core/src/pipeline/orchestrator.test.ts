@@ -287,6 +287,33 @@ describe('runTour', () => {
     expect(model.calls.length).toBe(calls);
   });
 
+  it('runs define again for a cached tour whose summary is JSON, instead of showing it', async () => {
+    const cache = createMemoryCacheStore();
+    // A tour cached before the summary check: the define model sent JSON as the summary.
+    const base = fakeModel();
+    const broken: ModelClient['Service'] = {
+      ...base,
+      prompt: (request) =>
+        base
+          .prompt(request)
+          .pipe(
+            Effect.map((response) =>
+              request.resultName === 'groups'
+                ? { ...response, data: { ...(response.data as object), overallSummary: '{"x":0}' } as never }
+                : response,
+            ),
+          ),
+    };
+    const first = await tour({ model: broken, judge: fakeJudge(), cache });
+    expect(first.tour.overallSummary).toBe('{"x":0}');
+
+    const model = fakeModel();
+    const second = await tour({ model, judge: fakeJudge(), cache });
+    expect(second.events[0]).toMatchObject({ type: 'job.started', cached: false });
+    expect(model.calls.some((call) => call.resultName === 'groups')).toBe(true);
+    expect(second.tour.overallSummary).toBe(groupsAnswer.overallSummary);
+  });
+
   it("puts the user's decision rules in the define and notes prompts by files, and keys the tour on them", async () => {
     const cache = createMemoryCacheStore();
     const model = fakeModel();

@@ -1,6 +1,17 @@
 import type { FileChange } from '@gloss/protocol';
+import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { FILE_BUDGET, fileCaps, groupBodies, isSource, pathBudget, quotedGaps, TOTAL_BUDGET } from './prompts.ts';
+import {
+  DefineSchema,
+  FILE_BUDGET,
+  fileCaps,
+  groupBodies,
+  isSource,
+  jsonShaped,
+  pathBudget,
+  quotedGaps,
+  TOTAL_BUDGET,
+} from './prompts.ts';
 
 describe('quotedGaps', () => {
   const meta = {
@@ -104,5 +115,20 @@ describe('key path budget', () => {
       at('src/__snapshots__/a.snap'),
     ].filter(isSource);
     expect(counted.map((file) => file.path)).toEqual(['src/api/route.ts', 'app/models.py']);
+  });
+});
+
+describe('the define summary', () => {
+  const answer = (overallSummary: string) => ({ overallSummary, decisions: [], visuals: {}, groups: [] });
+  it.each(['{"x":0}', '{"text":"Adds a check."}', '{"Adds a check.": null}', ' [1]'])(
+    'refuses JSON as prose: %s',
+    (summary) => {
+      expect(jsonShaped(summary)).toBe(true);
+      const issues = v.safeParse(DefineSchema, answer(summary)).issues ?? [];
+      expect(issues.map((issue) => issue.message)).toContain('Write overallSummary as Markdown prose, not JSON.');
+    },
+  );
+  it('keeps prose, even prose that uses braces later', () => {
+    expect(jsonShaped('Adds `{ x: 0 }` defaults to the config.')).toBe(false);
   });
 });
