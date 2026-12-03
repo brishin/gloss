@@ -1,7 +1,7 @@
 import type { DiffPayload, FileChange } from '@gloss/protocol';
 import { describe, expect, it } from 'vitest';
 import { repoPath } from '../sources/contents.ts';
-import { fileReader } from './read-file.ts';
+import { fileReader, numberedLines } from './read-file.ts';
 
 const file = (id: string, path: string, status: FileChange['status'] = 'modified'): FileChange => ({
   id,
@@ -74,5 +74,14 @@ describe('fileReader', () => {
     }
     expect(await reader.tool.run({ path: 'a.py' })).toContain('No reads left');
     expect(reader.reads()).toHaveLength(6);
+  });
+});
+
+describe('numberedLines', () => {
+  it('numbers lines from `from`, stops at the line or character cap, and keeps one line at least', () => {
+    expect(numberedLines(['a', 'b', 'c'], 2, 10, 100)).toEqual({ text: '2 b\n3 c', to: 3 });
+    expect(numberedLines(['a', 'b', 'c'], 1, 2, 100)).toEqual({ text: '1 a\n2 b', to: 2 });
+    expect(numberedLines(['aaaa', 'bbbb'], 1, 10, 6)).toEqual({ text: '1 aaaa', to: 1 });
+    expect(numberedLines(['x'.repeat(10)], 1, 10, 4)).toEqual({ text: '1 xxxx ... (line cut)', to: 1 });
   });
 });

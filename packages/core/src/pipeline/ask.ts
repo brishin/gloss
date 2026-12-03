@@ -7,7 +7,7 @@ import { RepoClones, type SearchTree } from '../sources/clone.ts';
 import { readRepoFile, readTreeFile, repoPath, searchRepo } from '../sources/contents.ts';
 import { Repos } from '../sources/repos.ts';
 import { ASK_SYSTEM, buildAskPrompt } from './prompts.ts';
-import { codeSearcher, fileReader } from './read-file.ts';
+import { codeSearcher, fileReader, numberedLines } from './read-file.ts';
 
 /** The most characters of a whole file `read_file` hands the model. */
 const READ_BUDGET = 40_000;
@@ -168,22 +168,11 @@ export function runAsk(options: RunAskOptions): Stream.Stream<AskEvent, never, M
           if (text === undefined) {
             return `${file.path} cannot be read; use the diff.`;
           }
-          const lines: string[] = [];
-          let size = 0;
-          for (const [index, line] of text.split('\n').entries()) {
-            const numbered = `${index + 1} ${line}`;
-            if (size + numbered.length > READ_BUDGET) {
-              break;
-            }
-            lines.push(numbered);
-            size += numbered.length + 1;
-          }
+          const all = text.split('\n');
+          const { text: out, to } = numberedLines(all, 1, all.length, READ_BUDGET);
           const key = `${file.id}:${side === 'old' ? 'deletions' : 'additions'}`;
-          read.set(key, Math.max(read.get(key) ?? 0, lines.length));
-          const total = text.split('\n').length;
-          return lines.length < total
-            ? `${lines.join('\n')}\n... (truncated at line ${lines.length} of ${total})`
-            : lines.join('\n');
+          read.set(key, Math.max(read.get(key) ?? 0, to));
+          return to < all.length ? `${out}\n... (truncated at line ${to} of ${all.length})` : out;
         },
       };
       /** What a tool call is about, for the page: the file read, or the text searched for. */
