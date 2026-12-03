@@ -3,11 +3,13 @@ import {
   activityOf,
   createInboxReader,
   githubPulls,
+  graphqlArgs,
   type InboxJson,
   type InboxNode,
   inboxTours,
   type PullsJson,
   pullsQuery,
+  refusalMessage,
   talkOf,
 } from './github.ts';
 
@@ -260,5 +262,33 @@ describe('activityOf', () => {
     failDetails = true;
     const failed = await read();
     expect(failed.authored[0]!.activity).toBeUndefined();
+  });
+});
+
+describe('graphqlArgs', () => {
+  it('sends strings as -f, numbers as -F, and leaves out undefined', () => {
+    expect(graphqlArgs('query { x }', { owner: 'o', number: 7, after: undefined })).toEqual([
+      'graphql',
+      '-f',
+      'query=query { x }',
+      '-f',
+      'owner=o',
+      '-F',
+      'number=7',
+    ]);
+  });
+});
+
+describe('refusalMessage', () => {
+  it("drops gh's prefixes, GraphQL's too, on every line", () => {
+    expect(refusalMessage('gh: Can not approve your own pull request (HTTP 422)\n')).toBe(
+      'Can not approve your own pull request (HTTP 422)',
+    );
+    expect(refusalMessage('GraphQL: Pull request is not mergeable (mergePullRequest)')).toBe(
+      'Pull request is not mergeable (mergePullRequest)',
+    );
+    expect(refusalMessage('GraphQL: Thread is locked (addPullRequestReviewThreadReply)\nGraphQL: Second')).toBe(
+      'Thread is locked (addPullRequestReviewThreadReply)\nSecond',
+    );
   });
 });

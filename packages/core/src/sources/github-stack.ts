@@ -9,7 +9,7 @@ import type {
   StackMember,
   SuggestedReviewer,
 } from '@gloss/protocol';
-import { ghJson, ghPaginated, pullState } from './github.ts';
+import { ghJson, ghPaginated, graphqlArgs, pullState } from './github.ts';
 
 type GithubRef = Extract<SourceRef, { kind: 'github-pr' }>;
 
@@ -441,20 +441,7 @@ export function githubStackLookup(ref: GithubRef, signal?: AbortSignal): StackLo
   // GraphQL, not REST: only GraphQL says whether a PR is in the merge queue. One query also
   // gives the trunk, so a walk opens with one request, not two.
   const query = (number: number) =>
-    ghJson<PullGraphJson>(
-      [
-        'graphql',
-        '-f',
-        `query=${PULL_QUERY}`,
-        '-f',
-        `owner=${ref.owner}`,
-        '-f',
-        `repo=${ref.repo}`,
-        '-F',
-        `number=${number}`,
-      ],
-      signal,
-    );
+    ghJson<PullGraphJson>(graphqlArgs(PULL_QUERY, { owner: ref.owner, repo: ref.repo, number }), signal);
   let asked: Promise<PullGraphJson> | undefined;
   const queryOnce = (number: number) => (number === ref.number ? (asked ??= query(number)) : query(number));
   return {

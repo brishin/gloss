@@ -1,7 +1,6 @@
 import type { MergeRequest, StackMember } from '@gloss/protocol';
-import { CommandError } from './exec.ts';
 import { githubStackLookup } from './github-stack.ts';
-import { gh } from './github.ts';
+import { ghAct, graphqlArgs } from './github.ts';
 
 const MERGE = `mutation($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID) {
   mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) { clientMutationId }
@@ -49,30 +48,6 @@ export function mergeCall(request: MergeRequest, merge: NonNullable<StackMember[
   }
 }
 
-/** GitHub's refusal ("Pull request is not mergeable", a newer head) as the error message. */
-async function call({ query, vars }: MergeCall, signal: AbortSignal | undefined): Promise<void> {
-  const args = [
-    'graphql',
-    '-f',
-    `query=${query}`,
-    ...Object.entries(vars).flatMap(([key, value]) => ['-f', `${key}=${value}`]),
-  ];
-  try {
-    await gh(args, signal);
-  } catch (error) {
-    if (error instanceof CommandError && error.stderr.trim()) {
-      throw new Error(
-        error.stderr
-          .trim()
-          .replace(/^gh: /, '')
-          .replace(/^GraphQL: /, ''),
-        { cause: error },
-      );
-    }
-    throw error;
-  }
-}
-
 /**
  * Merges, queues or turns auto-merge on or off as the user's `gh` login, then reads the PR
  * again: the answer is GitHub's state after the change, not a guess at it.
@@ -89,7 +64,9 @@ export async function mergeGithubPull(request: MergeRequest, signal?: AbortSigna
           : 'You cannot merge this pull request',
     );
   }
-  await call(mergeCall(request, before.merge), signal);
+  const { query, vars } = mergeCall(request, before.merge);
+  // GitHub's refusal ("Pull request is not mergeable", a newer head) is the error.
+  await ghAct(graphqlArgs(query, vars), signal);
   const { headInRepo: _, ...after } = await githubStackLookup(ref, signal).pull(request.number);
   return after;
 }

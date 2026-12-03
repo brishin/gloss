@@ -55,6 +55,42 @@ export async function ghJson<T>(args: string[], signal?: AbortSignal): Promise<T
   return JSON.parse(await gh(args, signal)) as T;
 }
 
+/**
+ * The `gh api` arguments for a GraphQL query: strings as `-f`, numbers as `-F` (so GitHub reads
+ * an `Int`). A variable left undefined is not sent. A variable cannot be called `query`:
+ * `gh api graphql` keeps that name for the query text itself.
+ */
+export function graphqlArgs(query: string, vars: Record<string, string | number | undefined> = {}): string[] {
+  return [
+    'graphql',
+    '-f',
+    `query=${query}`,
+    ...Object.entries(vars).flatMap(([key, value]) =>
+      value === undefined ? [] : [typeof value === 'number' ? '-F' : '-f', `${key}=${value}`],
+    ),
+  ];
+}
+
+/** GitHub's words from a failed `gh api` call, without the `gh: ` and `GraphQL: ` prefixes gh adds to each line. */
+export function refusalMessage(stderr: string): string {
+  return stderr.trim().replace(/^(?:gh: )?(?:GraphQL: )?/gm, '');
+}
+
+/**
+ * `gh` for a change made as the user's `gh` login (a review, a merge, a reply). GitHub's refusal
+ * (say, approving your own PR, or a newer head) becomes the error message, so the page can show it.
+ */
+export async function ghAct(args: string[], signal?: AbortSignal, input?: string): Promise<string> {
+  try {
+    return await gh(args, signal, input);
+  } catch (error) {
+    if (error instanceof CommandError && error.stderr.trim()) {
+      throw new Error(refusalMessage(error.stderr), { cause: error });
+    }
+    throw error;
+  }
+}
+
 export async function ghPaginated<T>(path: string, signal?: AbortSignal): Promise<T[]> {
   const pages = await ghJson<T[][]>(['--paginate', '--slurp', path], signal);
   return pages.flat();
@@ -214,7 +250,7 @@ export type PullsJson = {
 export async function githubPulls(
   refs: readonly GithubRef[],
   signal?: AbortSignal,
-  query: (text: string) => Promise<PullsJson> = (text) => ghJson(['graphql', '-f', `query=${text}`], signal),
+  query: (text: string) => Promise<PullsJson> = (text) => ghJson(graphqlArgs(text), signal),
 ): Promise<Map<string, PullSummary>> {
   const pulls = new Map<string, PullSummary>();
   const lookup = async (batch: readonly GithubRef[]): Promise<void> => {
@@ -539,7 +575,7 @@ const batches = <T>(items: readonly T[]) =>
   );
 
 const readNodes = async <T>(query: string, signal?: AbortSignal) =>
-  (await ghJson<{ data: { nodes: (T | null)[] } }>(['graphql', '-f', `query=${query}`], signal)).data.nodes.filter(
+  (await ghJson<{ data: { nodes: (T | null)[] } }>(graphqlArgs(query), signal)).data.nodes.filter(
     (node): node is T => !!node,
   );
 
@@ -556,7 +592,7 @@ export function createInboxReader(
     details: (ids: readonly string[], signal?: AbortSignal) => Promise<DetailsNode[]>;
     talk: (ids: readonly string[], signal?: AbortSignal) => Promise<TalkNode[]>;
   } = {
-    inbox: (signal) => ghJson(['graphql', '-f', `query=${INBOX_QUERY}`], signal),
+    inbox: (signal) => ghJson(graphqlArgs(INBOX_QUERY), signal),
     details: (ids, signal) => readNodes<DetailsNode>(detailsQuery(ids), signal),
     talk: (ids, signal) => readNodes<TalkNode>(talkQuery(ids), signal),
   },
