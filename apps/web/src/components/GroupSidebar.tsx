@@ -27,7 +27,15 @@ import {
 } from '../lib/sidebar-tree.ts';
 import { useRefHref } from '../lib/source-routes.tsx';
 import type { Msg } from '../lib/tour-model.ts';
-import { notedFileIds, OVERVIEW, orderedFileIds, risksByFile, splitPath, WALKTHROUGH } from '../lib/tour-view.ts';
+import {
+  notedFileIds,
+  OVERVIEW,
+  orderedFileIds,
+  risksByFile,
+  reviewerAvatar,
+  splitPath,
+  WALKTHROUGH,
+} from '../lib/tour-view.ts';
 import { CategoryIcon, CheckIcon, RefIcon } from './icons.tsx';
 import { RailStand, Talk, TopicTile } from './PullBits.tsx';
 import { Progress, TreeRow } from './TreeRow.tsx';
@@ -561,7 +569,7 @@ function Avatar({ login }: { login: string | undefined }) {
   return (
     <img
       className="tree-avatar"
-      src={`https://github.com/${encodeURIComponent(login)}.png?size=32`}
+      src={reviewerAvatar({ login }, 16)}
       alt={login}
       title={login}
       width={16}

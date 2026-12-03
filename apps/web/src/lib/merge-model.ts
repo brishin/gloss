@@ -1,4 +1,5 @@
 import type { MergeMethod, MergeRequest, PullTarget, StackMember } from '@gloss/protocol';
+import { plural } from './tour-view.ts';
 
 export type MergeAction = MergeRequest['action'];
 
@@ -115,8 +116,6 @@ export function aboutTime(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   return minutes < 90 ? `about ${minutes} min` : `about ${Math.round(minutes / 60)} h`;
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
  * What the Merge panel says for a PR: what is left (checks, review, the base), then the one

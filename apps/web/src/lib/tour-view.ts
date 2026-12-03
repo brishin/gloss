@@ -222,12 +222,16 @@ export const REVIEW_DECISION_LABEL: Record<ReviewDecision, string> = {
 };
 
 /** What a reviewer's mark means, after their login in its tooltip. */
+/** "1 check", "3 checks". */
+export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
 /**
- * A reviewer's picture: the one GitHub gave with the reviewer, else the login's. A bot (say
- * `devin-ai-integration`) has none at `github.com/<login>.png`, so its face needs GitHub's URL.
+ * Someone's picture, shown `px` wide: the one GitHub gave with them, else the login's (at twice
+ * the size, for sharp screens). A bot (say `devin-ai-integration`) has none at
+ * `github.com/<login>.png`, so its face needs GitHub's URL.
  */
-export function reviewerAvatar({ login, avatar }: { login: string; avatar?: string }): string {
-  return avatar ?? `https://github.com/${encodeURIComponent(login)}.png?size=40`;
+export function reviewerAvatar({ login, avatar }: { login: string; avatar?: string }, px = 20): string {
+  return avatar ?? `https://github.com/${encodeURIComponent(login)}.png?size=${px * 2}`;
 }
 
 export const REVIEW_STATE_LABEL: Record<ReviewState, string> = {
