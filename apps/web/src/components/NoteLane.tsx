@@ -214,9 +214,11 @@ export const NoteLane = memo(function NoteLane({
       setNear(at);
       return;
     }
-    const stuck = headRect.top > laneRect.top + 0.5;
+    // Against the same sticky line: a note pinned here opens as a card, and the end of the column
+    // pushes the taller box up, which would send the note back to its lines and loop.
+    const stuck = edge > laneRect.top + 0.5;
     const top: string[] = [];
-    let floor = headRect.top;
+    let floor = edge;
     if (stuck) {
       for (const note of notes) {
         const spot = spots.current.get(note.id);
