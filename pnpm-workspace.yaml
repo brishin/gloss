@@ -2,6 +2,11 @@ packages:
   - packages/*
   - apps/*
 
+allowBuilds:
+  '@astryxdesign/core': false
+  '@google/genai': false
+  protobufjs: false
+
 catalog:
   '@astryxdesign/core': 0.7.4
   '@astryxdesign/theme-neutral': 0.7.4
@@ -43,3 +48,9 @@ peerDependencyRules:
   allowedVersions:
     vite: '*'
     vitest: '*'
+
+permissions:
+  '@tanstack/react-router':
+    skills: false
+  '@tanstack/react-start':
+    skills: false
