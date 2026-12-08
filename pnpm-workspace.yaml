@@ -10,11 +10,11 @@ allowBuilds:
 catalog:
   '@astryxdesign/core': 0.7.4
   '@astryxdesign/theme-neutral': 0.7.4
-  '@earendil-works/pi-ai': 1.4.0
+  '@earendil-works/pi-ai': 1.8.0
   '@effect/atom-react': 4.1.0
   '@effect/vitest': 4.1.0
-  '@flue/runtime': 2.3.0
-  '@flue/vite': 2.3.0
+  '@flue/runtime': 2.3.1
+  '@flue/vite': 2.3.1
   '@hono/node-server': 2.1.5
   '@pierre/diffs': 1.6.2
   '@resvg/resvg-js': 2.6.2
