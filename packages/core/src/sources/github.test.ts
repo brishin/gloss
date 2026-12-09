@@ -235,12 +235,7 @@ describe('activityOf', () => {
             viewer: { login: 'me' },
             review: { nodes: [] },
             reviewed: { nodes: [{ ...thin, updatedAt }] },
-            authored: {
-              nodes: [
-                { ...thin, id: 'PR_8', number: 8, author: { login: 'me' }, assignees: { nodes: [{ login: 'me' }] } },
-                { ...thin, id: 'PR_9', number: 9, author: { login: 'me' }, assignees: { nodes: [{ login: 'li' }] } },
-              ],
-            },
+            authored: { nodes: [{ ...thin, id: 'PR_8', number: 8, author: { login: 'me' } }] },
           },
         }) satisfies InboxJson,
       details: async (ids) => {
@@ -257,15 +252,13 @@ describe('activityOf', () => {
     await read();
     updatedAt = '2026-11-25T00:00:00Z';
     await read();
-    expect(asked).toEqual([['PR_7', 'PR_8', 'PR_9'], ['PR_7']]);
+    expect(asked).toEqual([['PR_7', 'PR_8'], ['PR_7']]);
     expect(detailed).toEqual([
-      ['PR_7', 'PR_8', 'PR_9'],
-      ['PR_7', 'PR_8', 'PR_9'],
-      ['PR_7', 'PR_8', 'PR_9'],
+      ['PR_7', 'PR_8'],
+      ['PR_7', 'PR_8'],
+      ['PR_7', 'PR_8'],
     ]);
     expect(first.reviewed[0]!.activity).toMatchObject({ additions: 5, comments: { people: 1, bots: 0 } });
-    // Only the viewer's own PRs assigned to them are followed by the background tours.
-    expect(first.assigned.map((tour) => (tour.ref as { number: number }).number)).toEqual([8]);
     failDetails = true;
     const failed = await read();
     expect(failed.authored[0]!.activity).toBeUndefined();

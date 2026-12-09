@@ -318,9 +318,6 @@ const INBOX_FIELDS = `nodes { ... on PullRequest {
   repository { owner { login } name }
 } }`;
 
-/** The authored search also reads who is assigned, for the background tours (`Inbox.assigned`). */
-const AUTHORED_FIELDS = INBOX_FIELDS.replace('repository {', 'assignees(first: 10) { nodes { login } } repository {');
-
 /**
  * What the dashboard shows of some PRs, by node id. Kept out of the searches: with these fields,
  * three lists of up to 100 PRs pass GitHub's 10 s limit, while batches of 25 by id take about 1.5 s.
@@ -359,14 +356,13 @@ export const talkQuery = (ids: readonly string[]) => `query {
 /**
  * One GraphQL query for the open PRs that ask for the viewer's review, the open PRs by others
  * they have already reviewed (GitHub drops the review request once they review, so a push after
- * it is only found here), and the open PRs they wrote, with who is assigned to them (no extra
- * search or request). `detailsQuery` adds what the dashboard shows.
+ * it is only found here), and the open PRs they wrote. `detailsQuery` adds what the dashboard shows.
  */
 export const INBOX_QUERY = `query {
   viewer { login }
   review: search(query: "is:pr is:open archived:false review-requested:@me sort:updated-desc", type: ISSUE, first: ${INBOX_LIMIT}) { ${INBOX_FIELDS} }
   reviewed: search(query: "is:pr is:open archived:false reviewed-by:@me -author:@me sort:updated-desc", type: ISSUE, first: ${INBOX_LIMIT}) { ${INBOX_FIELDS} }
-  authored: search(query: "is:pr is:open archived:false author:@me sort:updated-desc", type: ISSUE, first: ${INBOX_LIMIT}) { ${AUTHORED_FIELDS} }
+  authored: search(query: "is:pr is:open archived:false author:@me sort:updated-desc", type: ISSUE, first: ${INBOX_LIMIT}) { ${INBOX_FIELDS} }
 }`;
 
 /** An author as the inbox reads it; `Bot` covers GitHub Apps such as review bots. */
@@ -388,8 +384,6 @@ export interface InboxNode {
   baseRefName: string;
   headRefName: string;
   repository: { owner: { login: string }; name: string };
-  /** Only the authored search reads it. */
-  assignees?: { nodes: { login: string }[] } | null;
   additions?: number;
   deletions?: number;
   reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
@@ -447,8 +441,6 @@ export interface Inbox {
   /** Open PRs by others the viewer has reviewed, whether or not they ask again. */
   reviewed: RecentTour[];
   authored: RecentTour[];
-  /** The viewer's open PRs that are also assigned to them, as in `authored`. */
-  assigned: RecentTour[];
 }
 
 /** Review bots (Devin, Cursor, Codex, ...) are GitHub Apps: GraphQL types their author `Bot`. */
@@ -625,20 +617,10 @@ export function createInboxReader(
     const full = (list: readonly InboxNode[]) =>
       list.map((node) => (node.id && byId.get(node.id) ? { ...node, ...byId.get(node.id) } : node));
     const talk = new Map([...kept].map(([id, entry]) => [id, entry.talk]));
-    const authored = inboxTours(full(data.authored.nodes), viewer, talk);
-    const key = (owner: string, repo: string, number: number) => `${owner}/${repo}#${number}`.toLowerCase();
-    const assigned = new Set(
-      data.authored.nodes
-        .filter((node) => !!viewer && !!node.assignees?.nodes.some((each) => each.login === viewer))
-        .map((node) => key(node.repository.owner.login, node.repository.name, node.number)),
-    );
     return {
       reviewRequested: inboxTours(full(data.review.nodes), viewer, talk),
       reviewed: inboxTours(full(data.reviewed.nodes), viewer, talk),
-      authored,
-      assigned: authored.filter(
-        (tour) => tour.ref.kind === 'github-pr' && assigned.has(key(tour.ref.owner, tour.ref.repo, tour.ref.number)),
-      ),
+      authored: inboxTours(full(data.authored.nodes), viewer, talk),
     };
   };
 }
