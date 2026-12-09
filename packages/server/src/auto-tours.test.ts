@@ -39,9 +39,14 @@ describe('dueTours', () => {
 });
 
 describe('watchedPrs', () => {
-  test('follows review requests first, then PRs already reviewed, each once', () => {
-    const inbox: Inbox = { reviewRequested: [pr(2), pr(1)], reviewed: [pr(3), pr(1)], authored: [pr(4)] };
-    expect(watchedPrs(inbox).map((tour) => (tour.ref as { number: number }).number)).toEqual([2, 1, 3]);
+  test('follows review requests, then PRs already reviewed, then own PRs assigned to the viewer, each once', () => {
+    const inbox: Inbox = {
+      reviewRequested: [pr(2), pr(1)],
+      reviewed: [pr(3), pr(1)],
+      authored: [pr(5), pr(4)],
+      assigned: [pr(5)],
+    };
+    expect(watchedPrs(inbox).map((tour) => (tour.ref as { number: number }).number)).toEqual([2, 1, 3, 5]);
   });
 });
 
@@ -74,7 +79,12 @@ function harness(enabled: boolean, tourMs = 60_000) {
       ),
     );
   const box = {
-    inbox: { reviewRequested: [pr(1), pr(2), pr(3, { state: 'draft' })], reviewed: [], authored: [pr(4)] } as Inbox,
+    inbox: {
+      reviewRequested: [pr(1), pr(2), pr(3, { state: 'draft' })],
+      reviewed: [],
+      authored: [pr(4)],
+      assigned: [],
+    } as Inbox,
   };
   const repos = Layer.succeed(Repos, { inbox: Effect.sync(() => box.inbox) } as unknown as Repos['Service']);
   const jobs = Jobs.layer({ run, idleAbortMs: 1_000 }).pipe(
