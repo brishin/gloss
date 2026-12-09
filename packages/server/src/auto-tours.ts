@@ -21,11 +21,15 @@ const DAY = 24 * 60 * MINUTE;
 
 /**
  * The PRs the background tours follow: the open review requests, then the open PRs by others
- * already reviewed (a push after a review no longer asks for it, but is the next thing read).
+ * already reviewed (a push after a review no longer asks for it, but is the next thing read),
+ * then the viewer's own open PRs. Each PR once.
  */
 export function watchedPrs(inbox: Inbox): RecentTour[] {
-  const requested = new Set(inbox.reviewRequested.map((pr) => serializeRef(pr.ref)));
-  return [...inbox.reviewRequested, ...inbox.reviewed.filter((pr) => !requested.has(serializeRef(pr.ref)))];
+  const seen = new Set<string>();
+  return [...inbox.reviewRequested, ...inbox.reviewed, ...inbox.authored].filter((pr) => {
+    const key = serializeRef(pr.ref);
+    return !seen.has(key) && !!seen.add(key);
+  });
 }
 
 /**
@@ -50,8 +54,8 @@ export function dueTours(
 }
 
 /**
- * Tours every PR that asks for the `gh` login's review, or that they reviewed and is still open
- * (see `watchedPrs`), in the background while it is switched on, so the tour is ready (cached for its head) when it is opened. Reads the inbox every
+ * Tours every PR that asks for the `gh` login's review, that they reviewed and is still open, or
+ * that they wrote (see `watchedPrs`), in the background while it is switched on, so the tour is ready (cached for its head) when it is opened. Reads the inbox every
  * `intervalMs`, on its own schedule, into a queue in the inbox's order (review requests first,
  * each list most recently updated first), so a new request goes ahead of an older backlog. A worker tours the queue one PR at a
  * time, and only while no other tour runs: a tour you open always goes first. Each tour is an
