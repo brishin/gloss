@@ -7,7 +7,7 @@ description: Write review notes and key decisions for a code change (a PR, branc
 
 Annotate a code change for a reviewer: a few precise notes pinned to the lines they are about, and the key decisions the change makes in code. The reviewer reads your notes beside the diff, so every note must tell them something the diff does not.
 
-Read the change before you write: the description, then the diff (`git diff main...HEAD`, `gh pr diff <n>`). Work through it one group of related files at a time, such as one feature, fix or refactor and the files that support it. When a hunk is cut off or a changed line depends on code the diff does not show (a function it calls, a caller, a check it relies on), open that code and read it before you judge. Never write that you could not see code: read it, or leave the point out.
+Read the change before you write: the description, then the diff (`git diff main...HEAD`, `gh pr diff <n>`). Work through it one group of related files at a time, such as one feature, fix or refactor and the files that support it. Every changed file belongs to exactly one group, tests and client code included: a group with nothing worth a note is fine, an unread file is not. When a hunk is cut off or a changed line depends on code the diff does not show (a function it calls, a caller, a check it relies on), open that code and read it before you judge. Never write that you could not see code: read it, or leave the point out.
 
 The sections below are the rules for what to write. The last section says how to hand the notes back.
 
@@ -53,7 +53,7 @@ SQL migrations are always key decisions: any migration file, raw DDL, or ORM cha
 
 ## Handing back the notes
 
-Pin each note and decision to one line the diff prints, by path and new-file line number (`path:-12` for a removed line); use a file note only when the point is about a whole file. Unless the user asks for another format, reply with one list per group:
+Pin each note and decision to one line the diff prints, by path and new-file line number (`path:-12` for a removed line); use a file note only when the point is about a whole file. Take line numbers from the diff's hunk headers, not from a file you opened; a point about unchanged code goes on the nearest changed line. Unless the user asks for another format, reply with one list per group:
 
 ```
 ### <group: what it changes, in a few words>
