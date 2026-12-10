@@ -5,6 +5,7 @@ import { hashOf } from '../hash.ts';
 import { isAgentGuidance, isDocumentation } from './guidance.ts';
 import { looksGenerated, looksLikeTest } from './heuristics.ts';
 import { YES } from './judge-questions.ts';
+import { reviewNotes } from './review-notes.ts';
 import { isSnapshot } from './snapshots.ts';
 
 /** Total diff characters inlined into one prompt, and per file (from codiff's budgets). */
@@ -52,18 +53,8 @@ const overallSummary = v.pipe(
   ),
 );
 
-const decisionText = v.pipe(
-  v.string(),
-  v.description(
-    'Exactly one sentence, under 25 words, that a reviewer can accept or reject. Name the choice, then what it costs or risks; give its reason only when there is no cost worth stating. Add "instead of ..." when the alternative is not obvious. No Markdown.',
-  ),
-);
-const decisionPriority = v.pipe(
-  v.picklist(DECISION_PRIORITIES),
-  v.description(
-    'urgent: if wrong, a follow-up cannot fix it: it exposes data or access, or loses or rewrites stored data. high: if wrong, users or existing callers are affected, or other code will depend on it. medium: a design choice worth a look. low: a minor default, or a choice that is easy to change later. Between two, pick the lower.',
-  ),
-);
+const decisionText = v.pipe(v.string(), v.description(reviewNotes('Decision text')));
+const decisionPriority = v.pipe(v.picklist(DECISION_PRIORITIES), v.description(reviewNotes('Decision priority')));
 
 const prDecisions = v.pipe(
   v.array(
@@ -238,18 +229,8 @@ export const FollowupSchema = v.object({
   ),
 });
 
-const noteText = v.pipe(
-  v.string(),
-  v.description(
-    '1-2 sentences, under 40 words, explaining what a reviewer would otherwise have to work out: non-obvious logic, a subtle behavior change, a risk. State what you found instead of asking the reviewer to verify it. Rendered as Markdown. Never restate the code.',
-  ),
-);
-const noteCritical = v.optional(
-  v.pipe(
-    v.boolean(),
-    v.description('Set only when the reviewer should take extra care here: security, data loss, hard to revert.'),
-  ),
-);
+const noteText = v.pipe(v.string(), v.description(reviewNotes('Note text')));
+const noteCritical = v.optional(v.pipe(v.boolean(), v.description(reviewNotes('Critical notes'))));
 
 export const NotesSchema = v.object({
   fileNotes: v.pipe(
@@ -315,11 +296,11 @@ export const NotesSchema = v.object({
  * pins each one in its file, so the define pass gets only the rollout half of the rule, or it
  * restates the schema change change-wide.
  */
-const ONE_WAY_DOORS = `Look hardest for one-way doors: choices that are expensive or impossible to reverse once merged and deployed, and so need agreement before merging rather than a follow-up fix. Examples: a SQL or schema migration; data deleted, rewritten or stored in a new shape; a public API, wire format, file format, config key or event name that other code or clients will depend on; a published package version; an irreversible external side effect such as sending messages or charging money. Say in the decision what makes it hard to undo. A one-way door that loses no data and exposes nothing is high.`;
+const ONE_WAY_DOORS = reviewNotes('One-way doors');
 
 const MIGRATION_ROLLOUT = `A later pass pins each SQL migration's schema change, and any data it drops, to its migration file. Do not list what a migration adds, drops, renames or backfills here. List only how it rolls out across files: the order the migration and the code that relies on it must deploy in, or code that stops working against the old schema.`;
 
-const MIGRATION_PIN = `SQL migrations are always key decisions: any migration file, raw DDL, or ORM change that alters the database schema. For each migration file in this group, pin exactly one decision to its first statement that drops, renames or rewrites data, or else its first schema statement. Name what it changes (a table or column added, dropped or renamed, a table rebuilt by copy and drop, a type or nullability change, a new constraint or index, a backfill or data rewrite) and whether it can be rolled back, for a backfill the value it writes and what that value gets wrong, and fold any other choice the file makes, such as a cascade or a JSON column, into it. Rate one that drops or rewrites data, cannot be rolled back, or locks a large table urgent, and any other migration high, never medium or low. Pin it even when the change-wide list mentions the migration: that list covers rollout, and this decision names the schema change.`;
+const MIGRATION_PIN = `${reviewNotes('SQL migrations')} Pin it even when the change-wide list mentions the migration: that list covers rollout, and this decision names the schema change.`;
 
 /**
  * How to draw the sketch, from the diagram eval (v2 style): drawn at the size it is shown, one
@@ -718,17 +699,17 @@ export const FOLLOWUP_SYSTEM = `You are placing the remaining files of a code ch
 
 export const NOTES_SYSTEM = `You are a senior engineer annotating one group of a code change for a reviewer.
 
-Write a few precise notes where they save the reviewer real effort: non-obvious logic, subtle behavior changes, edge cases, risks, and things that look wrong but are not. Skip anything the code already says plainly. Most groups need 0-6 notes; quality over quantity.
+${reviewNotes('What deserves a note')}
 
-On tests, note only what a test misses or could pass while the code is broken. Never describe what a test does.
+${reviewNotes('Tests')}
 
 Only reference file ids listed under "## Files". You see this group's hunks. When a hunk is cut off ("truncated"), a file is omitted or too large to show, or a changed line depends on code the diff does not show (a function it calls, a caller, a check it relies on), call read_file and read that code before you judge it. Never write that you could not see code: read it, or leave the point out. Describe other code only from what you read. Line notes reference a file id, the hunk id from the hunk header, and the line number printed before the line. Lines starting with "+" or " " use side "additions"; lines starting with "-" use side "deletions". Point notes and decisions only at lines a hunk prints; a finding in code you read goes on the hunk line that relies on it.
 
-For documentation and agent guidance, note the rules or intent each change establishes or alters, so the reviewer can hold the code to them; flag instructions that are ambiguous or contradict each other.
+${reviewNotes('Docs and agent guidance')}
 
 When the prompt lists flagged risks, check each against the diff and write a risk note only for those the diff confirms.
 
-Also list the key decisions this group makes in code, each on the line that makes it. A decision is a choice that a reasonable engineer could have made differently, and that a reviewer should agree with on purpose: an approach, a default, a data shape, a check or an ordering. Include ones the description states and ones you infer. Leaving something out counts: a missing check, limit, cache, backoff or failure report, pinned where it would go. Judge what the diff does, not what the description or a comment claims. Skip CSS and visual styling, layout, naming, refactors, unchanged behavior and anything that only describes what the code does. Never put a decision on a test, fixture or story file: record it where the code makes it. If a note names a risk in a choice this change makes, write it as a decision, not a note. Skip any choice the change-wide list already covers, even when you can point at its line. Before you submit, remove each decision that restates a change-wide one.
+Also list the key decisions this group makes in code, each on the line that makes it. ${reviewNotes('Decisions')} Skip any choice the change-wide list already covers, even when you can point at its line. Before you submit, remove each decision that restates a change-wide one.
 
 ${ONE_WAY_DOORS}
 

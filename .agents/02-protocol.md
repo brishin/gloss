@@ -91,7 +91,8 @@ placements, visuals, ids, the PR body). `brief` keeps decisions, groups, files a
 diff's hunks) prints each snippet's lines. `gloss tour` prints it, through the running server when there
 is one. `GET /api/tour.md?target=<PR>&detail=brief|full&wait=<s>&code=1` starts or joins the job and
 answers 200 markdown, or 202 with `tourProgress` and `Retry-After`. `gloss agent install` writes a Claude
-Code skill (`packages/cli/src/agent-skill.md`) that tells agents how to use it.
+Code skill (`packages/cli/src/agent-skill.md`) that tells agents how to use it, and the `review-notes`
+skill (`skills/review-notes/SKILL.md`, see the pipeline notes).
 
 Change rules: adding an optional field is compatible. A new event type fails
 validation in older clients, so prefer an optional field on an existing event. Bump

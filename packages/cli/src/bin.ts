@@ -18,7 +18,7 @@ import {
   tourProgress,
 } from '@gloss/protocol';
 import { Effect, ManagedRuntime } from 'effect';
-import { installAgentSkill, uninstallAgentSkill } from './agent.ts';
+import { installAgentSkills, uninstallAgentSkills } from './agent.ts';
 import { BackendInfo, BackendLayer, VERSION } from './backend.ts';
 import { startDetached, stopServer } from './daemon.ts';
 import { exportBackend, exportName, exportTour } from './export.ts';
@@ -41,7 +41,7 @@ Usage
   gloss logout claude|chatgpt
   gloss status                Show providers, models and judge
   gloss extension install     Let the browser extension start the server (uninstall to undo)
-  gloss agent install         Teach Claude Code to read tours with gloss tour (uninstall to undo)
+  gloss agent install         Teach Claude Code to read tours and write review notes (uninstall to undo)
   gloss cache prune [--days N]
 
 Targets
@@ -253,14 +253,14 @@ async function main() {
 
     case 'agent': {
       if (rest[0] === 'uninstall') {
-        uninstallAgentSkill();
-        console.log('Removed the gloss skill.');
+        uninstallAgentSkills();
+        console.log('Removed the gloss and review-notes skills.');
         return;
       }
       if (rest[0] !== 'install') {
         throw new Error('Usage: gloss agent install|uninstall');
       }
-      console.log(`Wrote the gloss skill for Claude Code to ${installAgentSkill()}`);
+      console.log(`Wrote skills for Claude Code to ${installAgentSkills().join(', ')}`);
       return;
     }
 

@@ -35,6 +35,13 @@ under 60k, so it is cut only when the group is over budget. Generated,
 binary and oversized files are collapsed to their manifest line. Notes prompts number
 each line, using new-file numbers for `+`/` ` lines and old-file numbers for `-` lines.
 
+The general rules for notes and decisions (what deserves a note, note and decision text, priority,
+one-way doors, migrations) live in `skills/review-notes/SKILL.md`, which also ships as an agent skill.
+`review-notes.ts` reads its `## ` sections by heading into the notes and define prompts and the
+schema descriptions; ids, hunks, budgets, read_file, flagged risks and the change-wide list stay in
+`prompts.ts`. A skill edit changes the prompts: a section used as a schema description needs a
+`SCHEMA_VERSION` bump.
+
 Decisions name a choice and what it costs or risks, so a reviewer can accept or reject it: asked for a choice and its reason, the model restated the author's case. Define judges costs from the diff, not the description, and lists only choices no single file makes. Notes count an omission as a decision (a missing check or limit) and write a risk in a choice as a decision, not a note. Priority is by consequence if the choice is wrong, and the lower of two when unsure. In the 2026-11-02 eval, stricter note wording and wider Jev risk criteria both made notes worse: stricter wording cut insights, and more flags produced reassuring risk notes.
 
 The user's own decision rules (`decisionRules` in `~/.gloss/config.json`, edited on the settings
