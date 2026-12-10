@@ -41,6 +41,55 @@ async function* lines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string
   }
 }
 
+/** One SSE message: its `event:` and `id:` fields, if any, and its `data:` lines joined. */
+export interface SseMessage {
+  event?: string;
+  id?: string;
+  data: string;
+}
+
+/** Splits an SSE body into messages; comment lines (heartbeats) and messages without data are skipped. */
+export async function* parseSseMessages(stream: ReadableStream<Uint8Array>): AsyncGenerator<SseMessage> {
+  let data: string[] = [];
+  let event: string | undefined;
+  let id: string | undefined;
+  const flush = (): SseMessage | undefined => {
+    const message = data.length
+      ? { ...(event !== undefined ? { event } : {}), ...(id !== undefined ? { id } : {}), data: data.join('\n') }
+      : undefined;
+    data = [];
+    event = undefined;
+    id = undefined;
+    return message;
+  };
+  for await (const line of lines(stream)) {
+    if (line === '') {
+      const message = flush();
+      if (message) {
+        yield message;
+      }
+      continue;
+    }
+    if (line.startsWith(':')) {
+      continue;
+    }
+    const colon = line.indexOf(':');
+    const field = colon === -1 ? line : line.slice(0, colon);
+    const value = colon === -1 ? '' : line.slice(colon + 1).replace(/^ /, '');
+    if (field === 'data') {
+      data.push(value);
+    } else if (field === 'event') {
+      event = value;
+    } else if (field === 'id') {
+      id = value;
+    }
+  }
+  const message = flush();
+  if (message) {
+    yield message;
+  }
+}
+
 /**
  * Parses an SSE body into events. `fetch` streams are used instead of `EventSource`
  * because `EventSource` cannot send an `Authorization` header (needed for a remote backend).
@@ -49,24 +98,8 @@ export async function* parseSseStream<E = TourEvent>(
   stream: ReadableStream<Uint8Array>,
   parse: (json: unknown) => E = parseEvent as (json: unknown) => E,
 ): AsyncGenerator<E> {
-  let data: string[] = [];
-  for await (const line of lines(stream)) {
-    if (line === '') {
-      if (data.length) {
-        yield parse(JSON.parse(data.join('\n')));
-        data = [];
-      }
-      continue;
-    }
-    if (line.startsWith(':')) {
-      continue;
-    }
-    if (line.startsWith('data:')) {
-      data.push(line.slice(5).replace(/^ /, ''));
-    }
-  }
-  if (data.length) {
-    yield parse(JSON.parse(data.join('\n')));
+  for await (const message of parseSseMessages(stream)) {
+    yield parse(JSON.parse(message.data));
   }
 }
 

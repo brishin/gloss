@@ -25,6 +25,15 @@
   the `gh` login, JSON from the app only, like `POST /api/reviews`. The tour page shows a thread under
   its line when the diff shows that line, else at the top of its file, and lists them all in the
   Comments panel (`c`).
+- `GET /api/pulls/events?owner&repo&number` → SSE of `PullEvent` (`pull-events.ts`): what moves on a
+  PR open in the app, from GitHub Event Streams (public preview, per-account access). `pull.live`
+  once listening (`resumed` after a gap: events are not replayed), `pull.changed` with `head`,
+  `state`, `review`, `checks` or `conflict`, and `pull.unsupported` (then the stream ends) when the
+  account has no access (403, remembered for an hour) or the PR is out of reach. One GitHub
+  subscription per PR however many tabs show it (`PullEvents`, an `RcMap`), deleted 30 s after
+  the last tab leaves; `watchPull` (core) reconnects, and subscribes again after the 24 h expiry.
+  The tour page reads the stack (and, for a push or review, the threads) again 750 ms after a
+  change, and keeps its load-time reads alone where there is no feed (an older backend's 404 too).
 
 Events (`events.ts`), in the order a fresh tour emits them: `job.started`,
 `stage.status`, `diff.ready`, `groups.provisional`, then `group.defined` (one per

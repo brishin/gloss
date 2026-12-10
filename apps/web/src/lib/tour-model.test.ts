@@ -827,3 +827,34 @@ describe('comment threads', () => {
     expect(cmds).toContainEqual({ type: 'FetchStack', ref: REF });
   });
 });
+
+describe('live PR changes', () => {
+  const parts = (cmds: readonly Cmd[]) => cmds.flatMap((cmd) => (cmd.type === 'RefreshPull' ? [cmd.part] : [])).sort();
+
+  test.each([
+    ['the first live', { type: 'pull.live', resumed: false }, []],
+    ['a live after a gap', { type: 'pull.live', resumed: true }, ['stack', 'threads']],
+    ['a push', { type: 'pull.changed', change: 'head' }, ['stack', 'threads']],
+    ['a review', { type: 'pull.changed', change: 'review' }, ['stack', 'threads']],
+    ['finished checks', { type: 'pull.changed', change: 'checks' }, ['stack']],
+    ['a state change', { type: 'pull.changed', change: 'state' }, ['stack']],
+    ['a merge conflict', { type: 'pull.changed', change: 'conflict' }, ['stack']],
+    ['no feed', { type: 'pull.unsupported', reason: 'not enabled' }, []],
+  ] as const)('%s reads again: %j', (_, event, expected) => {
+    expect(parts(run(model(), { type: 'PullEventReceived', event })[1])).toEqual(expected);
+  });
+
+  test('a push marks the tour as behind until it is re-run', () => {
+    const [pushed] = run(model(), { type: 'PullEventReceived', event: { type: 'pull.changed', change: 'head' } });
+    expect(pushed.pushed).toBe(true);
+    expect(run(pushed, { type: 'RerunClicked' })[0].pushed).toBe(false);
+  });
+
+  test('an exported page reads nothing again', () => {
+    const [, cmds] = run(model({ exported: true }), {
+      type: 'PullEventReceived',
+      event: { type: 'pull.changed', change: 'review' },
+    });
+    expect(cmds).toEqual([]);
+  });
+});
