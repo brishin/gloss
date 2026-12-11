@@ -10,6 +10,7 @@ import type {
   TourEvent,
   TourState,
   GithubRef,
+  PullEvent,
 } from '@gloss/protocol';
 import {
   describeRef,
@@ -138,6 +139,8 @@ export interface Model {
   merge: MergeModel;
   /** The page is a static export (`gloss export`): no backend, so nothing can run, ask or review. */
   exported: boolean;
+  /** GitHub reported a push to the PR since this tour was asked for: a re-run tours the new head. */
+  pushed?: boolean;
 }
 
 export type Step = 1 | -1;
@@ -155,6 +158,8 @@ export type Msg =
   | { type: 'GroupSelected'; key: string }
   | { type: 'GroupStepped'; by: Step }
   | { type: 'StackLoaded'; stack: Stack }
+  /** The backend's live feed for this PR (GitHub Event Streams); none where the account has no access. */
+  | { type: 'PullEventReceived'; event: PullEvent }
   /**
    * A click on a PR row in the side rail: `offset` is how far below the rail's top the row
    * was, so the next page can put that PR's row back under the pointer.
@@ -267,6 +272,8 @@ export type Cmd =
   | { type: 'SaveReview'; diffId: string; saved: SavedReview }
   | { type: 'SubmitReview'; diffId: string; request: ReviewRequest }
   | { type: 'FetchStack'; ref: GithubRef }
+  /** Reads the PR's stack or threads again after a live change, a moment later so a burst of events reads it once. */
+  | { type: 'RefreshPull'; ref: GithubRef; part: 'stack' | 'threads' }
   /** Keeps where a rail click left the rail, for the page it opens (session storage). */
   | { type: 'SaveRailAnchor'; anchor: RailAnchor }
   /**
@@ -382,6 +389,27 @@ function withPull(model: Model, pull: StackMember | undefined): Model {
 export function currentPull(model: Model): StackMember | undefined {
   const { ref, stack } = model;
   return ref.kind === 'github-pr' ? stack?.members.find((member) => member.number === ref.number) : undefined;
+}
+
+/**
+ * A live change to the PR: reads again what it may have moved. A review touches the threads and
+ * the reviewers' verdicts, a push the threads' lines and the checks, the rest the PR's state,
+ * checks and mergeability (all in the stack). After a gap in the feed anything may have moved.
+ */
+export function pullEvent(model: Model, event: PullEvent): Next {
+  const ref = actionRef(model);
+  if (!ref || event.type === 'pull.unsupported' || (event.type === 'pull.live' && !event.resumed)) {
+    return [model, []];
+  }
+  const change = event.type === 'pull.changed' ? event.change : undefined;
+  const threads = change === undefined || change === 'review' || change === 'head';
+  return [
+    change === 'head' ? { ...model, pushed: true } : model,
+    [
+      { type: 'RefreshPull', ref, part: 'stack' },
+      ...(threads ? [{ type: 'RefreshPull' as const, ref, part: 'threads' as const }] : []),
+    ],
+  ];
 }
 
 /** The PR that thread, reviewer and merge actions go to; none for a local diff or an exported page. */
@@ -616,7 +644,7 @@ function step(model: Model, msg: Msg): Next {
       return msg.diffId === model.tour.diffId ? [{ ...model, viewed: new Set(msg.fileIds) }, []] : [model, []];
     case 'RerunClicked':
       return [
-        { ...model, connection: 'connecting', connectionError: undefined },
+        { ...model, connection: 'connecting', connectionError: undefined, pushed: false },
         [
           { type: 'StartTour', ref: model.ref, force: true },
           // The fresh diff may have moved lines: anchor threads against GitHub's view of it.
@@ -642,6 +670,8 @@ function step(model: Model, msg: Msg): Next {
     }
     case 'StackLoaded':
       return [{ ...model, stack: msg.stack }, [{ type: 'RevealRailRow' }]];
+    case 'PullEventReceived':
+      return pullEvent(model, msg.event);
     case 'RailOpened':
       // An export holds one PR of the stack, so the others stay where they are.
       return model.exported

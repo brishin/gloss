@@ -12,6 +12,7 @@ import {
   ProviderLoginSchema,
   type Subscription,
 } from './login.ts';
+import { parsePullEvent, type PullEvent } from './pull-events.ts';
 import {
   type ReviewRequest,
   type ReviewResult,
@@ -151,6 +152,11 @@ export interface GlossClient {
   searchReviewers(owner: string, repo: string, query: string): Promise<ReviewerCandidate[]>;
   /** The PR's line comment threads already on GitHub, resolved ones too. */
   threads(ref: GithubRef): Promise<ReviewThread[]>;
+  /**
+   * What moves on the PR while it is open, live (see `PullEvent`); ends after `pull.unsupported`.
+   * Fails (404) on a backend that offers no feed. Abort to stop listening.
+   */
+  pullEvents(ref: GithubRef, options?: { signal?: AbortSignal }): AsyncIterable<PullEvent>;
   /** Replies to a thread as the backend's `gh` login; resolves with the new comment. */
   replyToThread(reply: ThreadReplyRequest): Promise<ThreadComment>;
   resolveThread(request: ThreadResolveRequest): Promise<void>;
@@ -351,6 +357,17 @@ export function createHttpGlossClient({ baseUrl, token, fetch: doFetch = fetch }
         v.array(ReviewThreadSchema),
         `/api/threads?${new URLSearchParams({ owner: ref.owner, repo: ref.repo, number: String(ref.number) })}`,
       ),
+    async *pullEvents(ref, options = {}) {
+      const query = new URLSearchParams({ owner: ref.owner, repo: ref.repo, number: String(ref.number) });
+      const response = await request(`/api/pulls/events?${query}`, {
+        headers: { Accept: 'text/event-stream' },
+        signal: options.signal,
+      });
+      if (!response.body) {
+        throw new Error('Event stream has no body');
+      }
+      yield* parseSseStream(response.body, parsePullEvent);
+    },
     replyToThread: (reply) =>
       json(ThreadCommentSchema, '/api/threads/reply', {
         method: 'POST',

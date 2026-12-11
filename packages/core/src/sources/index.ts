@@ -57,3 +57,16 @@ export {
   packageImportQuery,
 } from './importers.ts';
 export { type CloneRemote, cloneDir, makeRepoClones, RepoClones, type SearchTree } from './clone.ts';
+export {
+  classifyFailure,
+  EventStreamError,
+  type EventStreamsGithub,
+  type EventSubscription,
+  githubEventStreams,
+  PULL_EVENT_TYPES,
+  STREAM_END,
+  type StreamMessage,
+  streamMessage,
+  watchPull,
+  type WatchOptions,
+} from './github-events.ts';

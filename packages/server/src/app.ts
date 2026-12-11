@@ -23,6 +23,7 @@ import type {
   Trace,
   UpdateStatus,
   GithubRef,
+  PullEvent,
 } from '@gloss/protocol';
 import {
   AskRequestSchema,
@@ -77,9 +78,18 @@ export interface AppOptions {
   update?: UpdateHooks;
   /** The background tours switch (`/api/auto-tours`); a backend that does not run them leaves it out. */
   autoTours?: AutoToursHooks;
+  /** Follows an open PR's changes live (`/api/pulls/events`); a backend without it answers 404 and the app reads PRs on load only. */
+  pullEvents?: PullEventsHook;
 }
 
 /** The CLI implements these over the `AutoTours` service. */
+/** Writes the PR's events (see `PullEvent`) until it ends or `signal` aborts. The CLI runs `PullEvents.watch`. */
+export type PullEventsHook = (
+  ref: GithubRef,
+  write: (event: PullEvent) => Promise<unknown>,
+  signal: AbortSignal,
+) => Promise<void>;
+
 export interface AutoToursHooks {
   enabled(): Promise<boolean>;
   set(enabled: boolean): Promise<void>;
@@ -142,7 +152,16 @@ function pageOrigin(c: Context): string {
 }
 
 /** The gloss HTTP API: start a tour, stream its events (SSE or NDJSON), fetch diffs. */
-export function createApp({ runtime, health, token, corsOrigins = [], setup, update, autoTours }: AppOptions): Hono {
+export function createApp({
+  runtime,
+  health,
+  token,
+  corsOrigins = [],
+  setup,
+  update,
+  autoTours,
+  pullEvents,
+}: AppOptions): Hono {
   const app = new Hono();
   type Services = Jobs | TourCache | Logins | Repos | ModelClient | RepoClones;
   const run = <A>(effect: Effect.Effect<A, never, Services>, signal?: AbortSignal) =>
@@ -549,6 +568,35 @@ export function createApp({ runtime, health, token, corsOrigins = [], setup, upd
       Repos.use((repos) => repos.searchReviewers(owner, repo, query)),
       c.req.raw.signal,
     );
+  });
+
+  /**
+   * What moves on an open PR, live, as SSE: `pull.live`, then `pull.changed` as GitHub reports
+   * pushes, reviews, checks and state changes, with a ping every 15 s. Ends after
+   * `pull.unsupported` when GitHub offers no feed for the account or the PR.
+   */
+  app.get('/api/pulls/events', async (c) => {
+    const ref = pullQuery(c);
+    if (!ref) {
+      return c.json({ error: 'Expected owner, repo and number' }, 400);
+    }
+    if (!pullEvents) {
+      return c.json({ error: 'This backend does not follow PRs live' }, 404);
+    }
+    return streamSSE(c, async (out) => {
+      const controller = new AbortController();
+      out.onAbort(() => controller.abort());
+      const pings = setInterval(() => void out.write(': ping\n\n').catch(() => controller.abort()), PING_MS);
+      try {
+        await pullEvents(
+          ref,
+          (event) => out.writeSSE({ event: event.type, data: JSON.stringify(event) }),
+          controller.signal,
+        ).catch(() => {});
+      } finally {
+        clearInterval(pings);
+      }
+    });
   });
 
   app.get('/api/threads', async (c) => {

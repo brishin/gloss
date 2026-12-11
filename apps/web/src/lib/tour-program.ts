@@ -88,8 +88,12 @@ export function tourProgram(ref: SourceRef, router: AnyRouter) {
                 : // A new search interrupts the last one, so its pause is a debounce: one request per name typed.
                   cmd.type === 'SearchReviewers'
                   ? 'reviewer-search'
-                  : undefined,
-    subscriptions: () => Stream.mergeAll([keys, scrollSpy, history(router)], { concurrency: 'unbounded' }),
+                  : // Keyed too: each live change restarts the pause, so a burst reads the PR once.
+                    cmd.type === 'RefreshPull'
+                    ? `refresh-${cmd.part}`
+                    : undefined,
+    subscriptions: () =>
+      Stream.mergeAll([keys, scrollSpy, history(router), pullFeed(ref)], { concurrency: 'unbounded' }),
   });
 }
 
@@ -245,6 +249,12 @@ function run(cmd: Cmd, router: AnyRouter): Stream.Stream<Msg, never, Gloss> {
     }
     case 'RevealRailRow':
       return once(nextFrame.pipe(Effect.map(() => placeRailRow(undefined))));
+    case 'RefreshPull':
+      return Stream.unwrap(
+        Effect.sleep('750 millis').pipe(
+          Effect.as(run({ type: cmd.part === 'stack' ? 'FetchStack' : 'FetchThreads', ref: cmd.ref }, router)),
+        ),
+      );
     case 'FetchStack':
       // No stack (the lookup failed) just means no stack row and no Shift+J/K.
       return once(
@@ -371,6 +381,60 @@ function session(ref: SourceRef, force: boolean): Stream.Stream<Msg, never, Glos
       );
     }),
   ).pipe(Stream.catch((error) => Stream.succeed<Msg>({ type: 'StreamFailed', error: describeError(error) })));
+}
+
+/**
+ * The backend's live feed for a PR open on this page (GitHub Event Streams). It stays quiet
+ * where it cannot run: an export, a local diff, a backend without the feed, an account without
+ * Event Streams access. A dropped connection is tried again a little later.
+ */
+function pullFeed(ref: SourceRef): Stream.Stream<Msg, never, Gloss> {
+  if (ref.kind !== 'github-pr' || isExport()) {
+    return Stream.empty;
+  }
+  let unsupported = false;
+  const connect = Stream.unwrap(
+    Effect.gen(function* () {
+      const client = yield* Gloss;
+      const controller = yield* Effect.acquireRelease(
+        Effect.sync(() => new AbortController()),
+        (controller) => Effect.sync(() => controller.abort()),
+      );
+      return Stream.fromAsyncIterable(client.pullEvents(ref, { signal: controller.signal }), (error) => error);
+    }),
+  ).pipe(
+    Stream.tap((event) =>
+      Effect.sync(() => {
+        unsupported ||= event.type === 'pull.unsupported';
+      }),
+    ),
+    Stream.map((event): Msg => ({ type: 'PullEventReceived', event })),
+    Stream.catch((error) => {
+      // A backend without the feed (404) never gets one; anything else is a dropped connection.
+      unsupported ||= error instanceof GlossHttpError && error.status < 500;
+      return Stream.empty;
+    }),
+  );
+  return Stream.callback<Msg, never, Gloss>((queue) =>
+    Effect.gen(function* () {
+      // After a drop, the next connection's `pull.live` says nothing of the gap: mark it resumed.
+      let connected = false;
+      while (!unsupported) {
+        yield* Stream.runForEach(connect, (msg) => {
+          if (msg.type === 'PullEventReceived' && msg.event.type === 'pull.live') {
+            const resumed = msg.event.resumed || connected;
+            connected = true;
+            return Queue.offer(queue, { ...msg, event: { ...msg.event, resumed } });
+          }
+          return Queue.offer(queue, msg);
+        });
+        if (!unsupported) {
+          yield* Effect.sleep('5 seconds');
+        }
+      }
+      yield* Queue.end(queue);
+    }),
+  );
 }
 
 /** Streams one answer into its turn; interrupting the stream aborts the request, which stops the model. */
