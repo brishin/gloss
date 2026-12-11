@@ -718,7 +718,7 @@ ${MIGRATION_PIN}
 Call the submit tool once with the result.`;
 
 /** Bump when a result schema above changes shape or field descriptions. */
-const SCHEMA_VERSION = 19;
+const SCHEMA_VERSION = 20;
 
 /** The description check's own version, so changing it keeps the other calls' caches. */
 export const DESCRIPTION_CHECK_VERSION = hashOf({

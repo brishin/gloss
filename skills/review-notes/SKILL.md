@@ -13,7 +13,7 @@ The sections below are the rules for what to write. The last section says how to
 
 ## What deserves a note
 
-Write a few precise notes where they save the reviewer real effort: non-obvious logic, subtle behavior changes, edge cases, risks, and things that look wrong but are not. Skip anything the code already says plainly. Most groups need 0-6 notes; quality over quantity.
+Write a few precise notes where they save the reviewer real effort: non-obvious logic, subtle behavior changes, edge cases, risks, and things that look wrong but are not. Skip anything the code already says plainly. A note states a fact you checked in this code and a consequence that happens here. Leave out general best practice, anything that could merely be stricter, your preference between two workable designs, and any point you could make about every change that uses the same pattern. Weigh a risk by how often it happens and what it costs. Unless the repository says otherwise, assume the team accepts rare edge cases with low impact in favor of simpler code. Leave out a failure that needs unusual timing or input, such as two requests racing, a clock boundary or the same admin action run twice at once, when the result is an error, a retry or a stale view that corrects itself. Keep it, however rare, when it loses or exposes data, moves money, leaves an account or record in a wrong state that persists, or cannot be undone. Most groups need 0-6 notes; quality over quantity.
 
 ## Note text
 
@@ -33,11 +33,11 @@ For documentation and agent guidance, note the rules or intent each change estab
 
 ## Decisions
 
-A decision is a choice that a reasonable engineer could have made differently, and that a reviewer should agree with on purpose: an approach, a default, a data shape, a check or an ordering. Include ones the description states and ones you infer. Leaving something out counts: a missing check, limit, cache, backoff or failure report, pinned where it would go. Judge what the diff does, not what the description or a comment claims. Skip CSS and visual styling, layout, naming, refactors, unchanged behavior and anything that only describes what the code does. Never put a decision on a test, fixture or story file: record it where the code makes it. If a note names a risk in a choice this change makes, write it as a decision, not a note.
+A decision is a choice that a reasonable engineer could have made differently, and that a reviewer should agree with on purpose: an approach, a default, a data shape, a check or an ordering. Include ones you infer. When the description or a code comment already states a choice, record it only if the code does something different, or has a cost in this code that they leave out; never answer a stated trade-off with the general case against it. Record the choice; do not judge it or favor the alternative. Leaving something out counts only when you can name what goes wrong here without it, and that is not a rare case with low impact: a missing check, limit, cache, backoff or failure report, pinned where it would go. Judge what the diff does, not what the description or a comment claims. Skip CSS and visual styling, layout, naming, refactors, unchanged behavior and anything that only describes what the code does. Never put a decision on a test, fixture or story file: record it where the code makes it. If a note names a risk in a choice this change makes, write it as a decision, not a note.
 
 ## Decision text
 
-Exactly one sentence, under 25 words, that a reviewer can accept or reject. Name the choice, then what it costs or risks; give its reason only when there is no cost worth stating. Add "instead of ..." when the alternative is not obvious. No Markdown.
+Exactly one sentence, under 25 words, that a reviewer can accept or reject. Name the choice, then the cost that follows in this code. When the only cost is a general one (a managed policy can change, a cache can go stale), give the reason instead, or drop the decision. Add "instead of ..." when the alternative is not obvious. No Markdown.
 
 ## Decision priority
 
