@@ -21,6 +21,8 @@ describe('pullChanges', () => {
     ['checks finished, which does not move updatedAt', { checks: 'passing' }, ['checks']],
     ['a conflict found', { conflict: true }, ['conflict']],
     ['a push that also restarts checks', { head: 'b', checks: 'none', updatedAt: 't2' }, ['head', 'checks']],
+    ['checks finished and a thread reply in one poll', { checks: 'passing', updatedAt: 't2' }, ['checks', 'activity']],
+    ['a conflict found and a comment in one poll', { conflict: true, updatedAt: 't2' }, ['conflict', 'activity']],
     ['only updatedAt: a comment or a thread reply', { updatedAt: 't2' }, ['activity']],
     [
       'a review request or a resolved thread, which no live event reports',

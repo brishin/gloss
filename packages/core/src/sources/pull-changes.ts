@@ -58,6 +58,9 @@ export function pullChanges(before: PullSnapshot, after: PullSnapshot): PullChan
   if (moved('reviews')) changes.push('review');
   if (moved('checks')) changes.push('checks');
   if (moved('conflict')) changes.push('conflict');
-  if (moved('asks') || (changes.length === 0 && before.updatedAt !== after.updatedAt)) changes.push('activity');
+  // A push, a state change and a review move updatedAt themselves; checks and mergeability do
+  // not, so updatedAt moving beside only those means something else happened too (a reply).
+  const explained = changes.some((c) => c === 'head' || c === 'state' || c === 'review');
+  if (moved('asks') || (!explained && before.updatedAt !== after.updatedAt)) changes.push('activity');
   return changes;
 }
