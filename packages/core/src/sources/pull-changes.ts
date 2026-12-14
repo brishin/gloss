@@ -10,8 +10,10 @@ export interface PullSnapshot {
   updatedAt: string;
   state: string;
   head?: string;
-  /** The reviewers' verdicts and requests, the review decision and the open threads, as one key. */
+  /** The reviewers' verdicts and the review decision, as one key: what a submitted review moves. */
   reviews?: string;
+  /** The review requests and the open threads count: what moves without a review (no live event for it). */
+  asks?: string;
   checks?: string;
   conflict?: boolean;
 }
@@ -26,8 +28,11 @@ export function pullSnapshot(node: InboxNode): PullSnapshot {
     ...(activity
       ? {
           reviews: JSON.stringify([
-            activity.reviewers.map((reviewer) => [reviewer.login, reviewer.state]),
+            activity.reviewers.filter((r) => r.state !== 'pending').map((r) => [r.login, r.state]),
             activity.reviewDecision ?? null,
+          ]),
+          asks: JSON.stringify([
+            activity.reviewers.filter((r) => r.state === 'pending').map((r) => r.login),
             activity.openThreads,
           ]),
           checks: activity.checks ?? 'none',
@@ -39,9 +44,10 @@ export function pullSnapshot(node: InboxNode): PullSnapshot {
 }
 
 /**
- * The changes between two polls of a PR, as a live feed would have sent them. Activity that
- * moves only `updatedAt` (a conversation comment, a reply in a thread, an edited description) is
- * `activity`, which only polling sees: GitHub Event Streams sends nothing for it.
+ * The changes between two polls of a PR, as a live feed would have sent them. What GitHub Event
+ * Streams sends nothing for is `activity`, which only polling sees: a new or dropped review
+ * request, a thread resolved, or anything that moves only `updatedAt` (a conversation comment,
+ * a reply in a thread, an edited description).
  */
 export function pullChanges(before: PullSnapshot, after: PullSnapshot): PullChange[] {
   const moved = <K extends keyof PullSnapshot>(key: K) =>
@@ -52,6 +58,6 @@ export function pullChanges(before: PullSnapshot, after: PullSnapshot): PullChan
   if (moved('reviews')) changes.push('review');
   if (moved('checks')) changes.push('checks');
   if (moved('conflict')) changes.push('conflict');
-  if (changes.length === 0 && before.updatedAt !== after.updatedAt) changes.push('activity');
+  if (moved('asks') || (changes.length === 0 && before.updatedAt !== after.updatedAt)) changes.push('activity');
   return changes;
 }

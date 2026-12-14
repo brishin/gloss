@@ -834,12 +834,20 @@ describe('live PR changes', () => {
   test.each([
     ['the first live', { type: 'pull.live', resumed: false }, []],
     ['a live after a gap', { type: 'pull.live', resumed: true }, ['stack', 'threads']],
-    ['a push', { type: 'pull.changed', change: 'head' }, ['stack', 'threads']],
+    [
+      'a push (threads wait for the re-run, which reads the new diff)',
+      { type: 'pull.changed', change: 'head' },
+      ['stack'],
+    ],
     ['a review', { type: 'pull.changed', change: 'review' }, ['stack', 'threads']],
     ['finished checks', { type: 'pull.changed', change: 'checks' }, ['stack']],
     ['a state change', { type: 'pull.changed', change: 'state' }, ['stack']],
     ['a merge conflict', { type: 'pull.changed', change: 'conflict' }, ['stack']],
-    ['other activity the poll found (a thread reply)', { type: 'pull.changed', change: 'activity' }, ['threads']],
+    [
+      'other activity the poll found (a reply, a review request)',
+      { type: 'pull.changed', change: 'activity' },
+      ['stack', 'threads'],
+    ],
     ['no feed', { type: 'pull.unsupported', reason: 'not enabled' }, []],
   ] as const)('%s reads again: %j', (_, event, expected) => {
     expect(parts(run(model(), { type: 'PullEventReceived', event })[1])).toEqual(expected);

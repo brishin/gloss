@@ -7,6 +7,7 @@ const base: PullSnapshot = {
   state: 'open',
   head: 'a',
   reviews: 'r1',
+  asks: 'a1',
   checks: 'pending',
   conflict: false,
 };
@@ -21,12 +22,18 @@ describe('pullChanges', () => {
     ['a conflict found', { conflict: true }, ['conflict']],
     ['a push that also restarts checks', { head: 'b', checks: 'none', updatedAt: 't2' }, ['head', 'checks']],
     ['only updatedAt: a comment or a thread reply', { updatedAt: 't2' }, ['activity']],
+    [
+      'a review request or a resolved thread, which no live event reports',
+      { asks: 'a2', updatedAt: 't2' },
+      ['activity'],
+    ],
+    ['a review that also resolves a thread', { reviews: 'r2', asks: 'a2', updatedAt: 't2' }, ['review', 'activity']],
   ] as const)('%s', (_, after, expected) => {
     expect(pullChanges(base, { ...base, ...after })).toEqual(expected);
   });
 
   test('a field one read could not see (its details batch failed) is no change', () => {
-    const { head: _, reviews: __, checks: ___, conflict: ____, ...thin } = base;
+    const { head: _, reviews: __, asks: _a, checks: ___, conflict: ____, ...thin } = base;
     expect(pullChanges(base, thin)).toEqual([]);
     expect(pullChanges(thin, { ...base, updatedAt: 't2' })).toEqual(['activity']);
   });

@@ -393,9 +393,9 @@ export function currentPull(model: Model): StackMember | undefined {
 
 /**
  * A change to the PR, live or from the poll: reads again what it may have moved. A review
- * touches the threads and the reviewers' verdicts, a push the threads' lines and the checks, the
- * rest the PR's state, checks and mergeability (all in the stack); other activity (a thread
- * reply) only the threads. After a gap in the live feed anything may have moved.
+ * touches the threads and the reviewers' verdicts, other activity the threads and the review
+ * requests, the rest the PR's state, checks and mergeability (all in the stack). After a gap in
+ * the live feed anything may have moved.
  */
 export function pullEvent(model: Model, event: PullEvent): Next {
   const ref = actionRef(model);
@@ -403,11 +403,13 @@ export function pullEvent(model: Model, event: PullEvent): Next {
     return [model, []];
   }
   const change = event.type === 'pull.changed' ? event.change : undefined;
-  const threads = change === undefined || change === 'review' || change === 'head' || change === 'activity';
+  // Not after a push: threads come anchored to the new head, while the page shows the old diff
+  // until it is re-run (which reads them again).
+  const threads = change === undefined || change === 'review' || change === 'activity';
   return [
     change === 'head' ? { ...model, pushed: true } : model,
     [
-      ...(change === 'activity' ? [] : [{ type: 'RefreshPull' as const, ref, part: 'stack' as const }]),
+      { type: 'RefreshPull', ref, part: 'stack' },
       ...(threads ? [{ type: 'RefreshPull' as const, ref, part: 'threads' as const }] : []),
     ],
   ];
