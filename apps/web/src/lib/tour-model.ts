@@ -392,9 +392,10 @@ export function currentPull(model: Model): StackMember | undefined {
 }
 
 /**
- * A live change to the PR: reads again what it may have moved. A review touches the threads and
- * the reviewers' verdicts, a push the threads' lines and the checks, the rest the PR's state,
- * checks and mergeability (all in the stack). After a gap in the feed anything may have moved.
+ * A change to the PR, live or from the poll: reads again what it may have moved. A review
+ * touches the threads and the reviewers' verdicts, a push the threads' lines and the checks, the
+ * rest the PR's state, checks and mergeability (all in the stack); other activity (a thread
+ * reply) only the threads. After a gap in the live feed anything may have moved.
  */
 export function pullEvent(model: Model, event: PullEvent): Next {
   const ref = actionRef(model);
@@ -402,11 +403,11 @@ export function pullEvent(model: Model, event: PullEvent): Next {
     return [model, []];
   }
   const change = event.type === 'pull.changed' ? event.change : undefined;
-  const threads = change === undefined || change === 'review' || change === 'head';
+  const threads = change === undefined || change === 'review' || change === 'head' || change === 'activity';
   return [
     change === 'head' ? { ...model, pushed: true } : model,
     [
-      { type: 'RefreshPull', ref, part: 'stack' },
+      ...(change === 'activity' ? [] : [{ type: 'RefreshPull' as const, ref, part: 'stack' as const }]),
       ...(threads ? [{ type: 'RefreshPull' as const, ref, part: 'threads' as const }] : []),
     ],
   ];
@@ -646,7 +647,9 @@ function step(model: Model, msg: Msg): Next {
       return [
         { ...model, connection: 'connecting', connectionError: undefined, pushed: false },
         [
-          { type: 'StartTour', ref: model.ref, force: true },
+          // After a push the new head tours fresh anyway, and Watch PRs may already be touring it:
+          // join that job or its cached tour instead of skipping the cache.
+          { type: 'StartTour', ref: model.ref, force: !model.pushed },
           // The fresh diff may have moved lines: anchor threads against GitHub's view of it.
           ...(model.ref.kind === 'github-pr' ? [{ type: 'FetchThreads' as const, ref: model.ref }] : []),
         ],

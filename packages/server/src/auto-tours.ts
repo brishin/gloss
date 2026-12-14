@@ -2,6 +2,7 @@ import { type Inbox, Repos } from '@gloss/core';
 import { type RecentTour, serializeRef } from '@gloss/protocol';
 import { Cause, Clock, Context, Effect, Fiber, Layer, Stream } from 'effect';
 import { Jobs } from './jobs.ts';
+import { PullEvents } from './pull-events.ts';
 
 export interface AutoToursOptions {
   /** Whether the background tours start switched on (the saved choice). */
@@ -71,7 +72,7 @@ export class AutoTours extends Context.Service<
     set(enabled: boolean): Effect.Effect<void>;
   }
 >()('@gloss/server/AutoTours') {
-  static layer(options: AutoToursOptions): Layer.Layer<AutoTours, never, Jobs | Repos> {
+  static layer(options: AutoToursOptions): Layer.Layer<AutoTours, never, Jobs | Repos | PullEvents> {
     return Layer.effect(AutoTours, makeAutoTours(options));
   }
 }
@@ -84,11 +85,14 @@ const makeAutoTours = Effect.fnUntraced(function* (options: AutoToursOptions) {
   const maxAgeMs = options.maxAgeMs ?? 7 * DAY;
   const jobs = yield* Jobs;
   const repos = yield* Repos;
+  const pullEvents = yield* PullEvents;
   const scope = yield* Effect.scope;
   /** `serializeRef` to the `updatedAt` last toured. */
   const seen = new Map<string, string>();
   /** The PRs to tour, most recently updated first, as the last inbox read had them. */
   let queue: RecentTour[] = [];
+  /** The PRs the last inbox read follows, by `serializeRef`. */
+  let watching = new Map<string, RecentTour>();
   let enabled = options.enabled;
   let loop: Fiber.Fiber<void> | undefined;
 
@@ -118,7 +122,10 @@ const makeAutoTours = Effect.fnUntraced(function* (options: AutoToursOptions) {
     if (!inbox) {
       return;
     }
+    // Each read is also the poll half of the PRs' changes, for the pages open on them.
+    yield* pullEvents.observe(inbox);
     const watched = watchedPrs(inbox);
+    watching = new Map(watched.map((pr) => [serializeRef(pr.ref), pr]));
     const open = new Set(watched.map((pr) => serializeRef(pr.ref)));
     for (const key of seen.keys()) {
       if (!open.has(key)) {
@@ -145,14 +152,31 @@ const makeAutoTours = Effect.fnUntraced(function* (options: AutoToursOptions) {
     }
   });
 
+  /**
+   * A push a live feed reports (a PR open in the app) goes to the front of the queue at once,
+   * instead of waiting for the next inbox read. A push the poll finds moves `updatedAt`, which
+   * `dueTours` already follows.
+   */
+  const pushes = Stream.runForEach(
+    Stream.filter(pullEvents.changes, (seen) => seen.change === 'head' && seen.from === 'live'),
+    (seen) =>
+      Effect.sync(() => {
+        const key = serializeRef(seen.ref);
+        const pr = watching.get(key);
+        if (pr && pr.state === 'open') {
+          queue = [pr, ...queue.filter((queued) => serializeRef(queued.ref) !== key)];
+        }
+      }),
+  );
+
   const start = (delayMs: number) =>
     Effect.gen(function* () {
       queue = [];
       loop = yield* Effect.sleep(delayMs).pipe(
         Effect.andThen(read),
         Effect.andThen(
-          Effect.all([Effect.sleep(intervalMs).pipe(Effect.andThen(read), Effect.forever), work], {
-            concurrency: 2,
+          Effect.all([Effect.sleep(intervalMs).pipe(Effect.andThen(read), Effect.forever), work, pushes], {
+            concurrency: 3,
             discard: true,
           }),
         ),

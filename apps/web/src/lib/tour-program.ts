@@ -384,14 +384,16 @@ function session(ref: SourceRef, force: boolean): Stream.Stream<Msg, never, Glos
 }
 
 /**
- * The backend's live feed for a PR open on this page (GitHub Event Streams). It stays quiet
- * where it cannot run: an export, a local diff, a backend without the feed, an account without
- * Event Streams access. A dropped connection is tried again a little later.
+ * The backend's feed of changes to a PR open on this page: GitHub Event Streams where the
+ * account has it, and the Watch PRs inbox poll either way. It stays quiet where it cannot run
+ * (an export, a local diff, a backend without the feed). A dropped connection is tried again a
+ * little later.
  */
 function pullFeed(ref: SourceRef): Stream.Stream<Msg, never, Gloss> {
   if (ref.kind !== 'github-pr' || isExport()) {
     return Stream.empty;
   }
+  /** The backend has no feed (an older one answers 404): never ask again. */
   let unsupported = false;
   const connect = Stream.unwrap(
     Effect.gen(function* () {
@@ -403,11 +405,6 @@ function pullFeed(ref: SourceRef): Stream.Stream<Msg, never, Gloss> {
       return Stream.fromAsyncIterable(client.pullEvents(ref, { signal: controller.signal }), (error) => error);
     }),
   ).pipe(
-    Stream.tap((event) =>
-      Effect.sync(() => {
-        unsupported ||= event.type === 'pull.unsupported';
-      }),
-    ),
     Stream.map((event): Msg => ({ type: 'PullEventReceived', event })),
     Stream.catch((error) => {
       // A backend without the feed (404) never gets one; anything else is a dropped connection.

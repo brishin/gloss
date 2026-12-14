@@ -839,6 +839,7 @@ describe('live PR changes', () => {
     ['finished checks', { type: 'pull.changed', change: 'checks' }, ['stack']],
     ['a state change', { type: 'pull.changed', change: 'state' }, ['stack']],
     ['a merge conflict', { type: 'pull.changed', change: 'conflict' }, ['stack']],
+    ['other activity the poll found (a thread reply)', { type: 'pull.changed', change: 'activity' }, ['threads']],
     ['no feed', { type: 'pull.unsupported', reason: 'not enabled' }, []],
   ] as const)('%s reads again: %j', (_, event, expected) => {
     expect(parts(run(model(), { type: 'PullEventReceived', event })[1])).toEqual(expected);
@@ -847,7 +848,11 @@ describe('live PR changes', () => {
   test('a push marks the tour as behind until it is re-run', () => {
     const [pushed] = run(model(), { type: 'PullEventReceived', event: { type: 'pull.changed', change: 'head' } });
     expect(pushed.pushed).toBe(true);
-    expect(run(pushed, { type: 'RerunClicked' })[0].pushed).toBe(false);
+    const [rerun, cmds] = run(pushed, { type: 'RerunClicked' });
+    expect(rerun.pushed).toBe(false);
+    // The new head may already be toured (Watch PRs): join it rather than skip the cache.
+    expect(cmds).toContainEqual({ type: 'StartTour', ref: REF, force: false });
+    expect(run(model(), { type: 'RerunClicked' })[1]).toContainEqual({ type: 'StartTour', ref: REF, force: true });
   });
 
   test('an exported page reads nothing again', () => {

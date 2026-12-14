@@ -1,12 +1,13 @@
 import * as v from 'valibot';
 
 /**
- * What moved on a PR, as GitHub Event Streams reports it: a push (`head`), merged, closed,
- * reopened or draft toggled (`state`), a review or review comment (`review`), a check suite
- * finished (`checks`), a merge conflict found (`conflict`). GitHub's events say only that
- * something changed: the app reads the PR again to see what.
+ * What moved on a PR: a push (`head`), merged, closed, reopened or draft toggled (`state`), a
+ * review or review comment (`review`), checks finished (`checks`), a merge conflict found or
+ * gone (`conflict`), or anything else that touched the PR, such as a conversation comment or a
+ * thread reply (`activity`). GitHub Event Streams sends the first five; polling the inbox finds
+ * all six by comparing two reads. Either way the app reads the PR again to see what.
  */
-export const PullChangeSchema = v.picklist(['head', 'state', 'review', 'checks', 'conflict']);
+export const PullChangeSchema = v.picklist(['head', 'state', 'review', 'checks', 'conflict', 'activity']);
 export type PullChange = v.InferOutput<typeof PullChangeSchema>;
 
 /**
@@ -14,8 +15,9 @@ export type PullChange = v.InferOutput<typeof PullChangeSchema>;
  * - `pull.live`: the feed is (again) listening. `resumed` is set after a gap (a dropped stream,
  *   an expired subscription), when changes may have been missed: read the PR again.
  * - `pull.changed`: something moved on the PR.
- * - `pull.unsupported`: GitHub offers no feed here (the account has no Event Streams access, or
- *   the PR is out of reach); the feed ends and the page stays as it is.
+ * - `pull.unsupported`: GitHub offers no live feed here (the account has no Event Streams access,
+ *   or the PR is out of reach). The feed stays open: changes the inbox poll finds (Watch PRs)
+ *   still come through it, minutes late instead of seconds.
  */
 export const PullEventSchema = v.variant('type', [
   v.object({ type: v.literal('pull.live'), resumed: v.boolean() }),

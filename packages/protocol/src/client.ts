@@ -153,8 +153,9 @@ export interface GlossClient {
   /** The PR's line comment threads already on GitHub, resolved ones too. */
   threads(ref: GithubRef): Promise<ReviewThread[]>;
   /**
-   * What moves on the PR while it is open, live (see `PullEvent`); ends after `pull.unsupported`.
-   * Fails (404) on a backend that offers no feed. Abort to stop listening.
+   * What moves on the PR while it is open (see `PullEvent`): live where the account has GitHub
+   * Event Streams, else from the inbox poll after a `pull.unsupported`. Fails (404) on a backend
+   * that offers no feed. Abort to stop listening.
    */
   pullEvents(ref: GithubRef, options?: { signal?: AbortSignal }): AsyncIterable<PullEvent>;
   /** Replies to a thread as the backend's `gh` login; resolves with the new comment. */

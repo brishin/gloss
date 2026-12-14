@@ -46,8 +46,11 @@ export async function startServer(
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       services,
-      AutoTours.layer({ enabled: loadConfig().autoTours, save: saveAutoTours }).pipe(Layer.provide(services)),
-      PullEvents.layer(),
+      // Watch PRs reads the inbox, which is also the poll half of the open pages' PR changes: one PullEvents for both.
+      AutoTours.layer({ enabled: loadConfig().autoTours, save: saveAutoTours }).pipe(
+        Layer.provide(services),
+        Layer.provideMerge(PullEvents.layer()),
+      ),
     ),
   );
   const info = await runtime.runPromise(

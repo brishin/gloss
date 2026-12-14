@@ -1,7 +1,8 @@
 import { it } from '@effect/vitest';
-import { EventStreamError, type EventStreamsGithub } from '@gloss/core';
-import type { GithubRef, PullEvent } from '@gloss/protocol';
-import { Effect, Fiber, Stream } from 'effect';
+import { EventStreamError, type EventStreamsGithub, type StreamMessage } from '@gloss/core';
+import type { Inbox, PullSnapshot } from '@gloss/core';
+import type { GithubRef, PullEvent, RecentTour } from '@gloss/protocol';
+import { Effect, Fiber, Queue, Stream } from 'effect';
 import { TestClock } from 'effect/testing';
 import { describe, expect } from 'vitest';
 import { PullEvents } from './pull-events.ts';
@@ -9,7 +10,7 @@ import { PullEvents } from './pull-events.ts';
 const pr = (number: number): GithubRef => ({ kind: 'github-pr', owner: 'o', repo: 'r', number });
 
 /** A GitHub whose streams stay open with no events, or that refuses every subscription with `refuse`. */
-function github(refuse?: EventStreamError) {
+function github(refuse?: EventStreamError, live?: Queue.Queue<StreamMessage>) {
   const calls: string[] = [];
   const fake: EventStreamsGithub = {
     token: Effect.succeed('t'),
@@ -19,7 +20,7 @@ function github(refuse?: EventStreamError) {
         return refuse ? Effect.fail(refuse) : Effect.succeed({ id: `s${ref.number}`, eventsUrl: '' });
       }),
     unsubscribe: (subscription) => Effect.sync(() => void calls.push(`delete ${subscription.id}`)),
-    open: () => Effect.succeed(Stream.never),
+    open: () => Effect.succeed(live ? Stream.fromQueue(live) : Stream.never),
   };
   return { fake, calls };
 }
@@ -51,12 +52,84 @@ describe('PullEvents', () => {
     );
     const unsupported = { type: 'pull.unsupported', reason: 'Event subscriptions are not enabled for this account' };
     return Effect.gen(function* () {
-      expect(yield* first(pr(1), 5)).toEqual([unsupported]);
-      expect(yield* first(pr(2), 5)).toEqual([unsupported]);
+      expect(yield* first(pr(1))).toEqual([unsupported]);
+      expect(yield* first(pr(2))).toEqual([unsupported]);
       expect(calls).toEqual(['subscribe #1']);
       yield* TestClock.adjust('2 hours');
-      yield* first(pr(2), 5);
+      yield* first(pr(2));
       expect(calls).toEqual(['subscribe #1', 'subscribe #2']);
     }).pipe(Effect.provide(PullEvents.layer({ github: fake, idleMs: 0, unsupportedMs: 60 * 60_000 })));
+  });
+});
+
+/** An inbox read holding these PRs, each with its snapshot. */
+const read = (pulls: Record<number, Partial<PullSnapshot>>): Inbox => {
+  const entries = Object.entries(pulls).map(([number, snapshot]) => ({ number: Number(number), snapshot }));
+  return {
+    reviewRequested: entries.map(({ number }) => ({ ref: pr(number), title: '', updatedAt: '' }) as RecentTour),
+    reviewed: [],
+    authored: [],
+    snapshots: new Map(
+      entries.map(({ number, snapshot }) => [`github:o/r#${number}`, { updatedAt: 't1', state: 'open', ...snapshot }]),
+    ),
+  };
+};
+
+describe('PullEvents, the poll half', () => {
+  const refused = new EventStreamError({
+    status: 403,
+    message: 'Event subscriptions are not enabled for this account',
+  });
+
+  it.effect('without Event Streams, a page still hears what two inbox reads differ by', () => {
+    const { fake } = github(refused);
+    return Effect.gen(function* () {
+      const events = yield* PullEvents;
+      const page = yield* Effect.forkChild(first(pr(1), 3));
+      yield* TestClock.adjust('1 second');
+      yield* events.observe(read({ 1: { head: 'a' }, 2: {} }));
+      yield* events.observe(read({ 1: { head: 'b', updatedAt: 't2' }, 2: { updatedAt: 't2' } }));
+      yield* events.observe(read({ 1: { head: 'b', updatedAt: 't3' }, 2: { updatedAt: 't2' } }));
+      expect(yield* Fiber.join(page)).toEqual([
+        { type: 'pull.unsupported', reason: 'Event subscriptions are not enabled for this account' },
+        { type: 'pull.changed', change: 'head' },
+        { type: 'pull.changed', change: 'activity' },
+      ]);
+    }).pipe(Effect.provide(PullEvents.layer({ github: fake, idleMs: 0 })));
+  });
+
+  it.effect('while the live feed runs, a page takes from the poll only the activity the feed cannot see', () => {
+    return Effect.gen(function* () {
+      const live = yield* Queue.unbounded<StreamMessage>();
+      const { fake } = github(undefined, live);
+      return yield* Effect.gen(function* () {
+        const events = yield* PullEvents;
+        const page = yield* Effect.forkChild(first(pr(1), 3));
+        yield* TestClock.adjust('1 second');
+        yield* events.observe(read({ 1: { head: 'a' } }));
+        yield* Queue.offer(live, { type: 'com.github.pull_request.head.changed.v1' });
+        yield* TestClock.adjust('1 second');
+        // The poll sees the same push later, then a comment.
+        yield* events.observe(read({ 1: { head: 'b', updatedAt: 't2' } }));
+        yield* events.observe(read({ 1: { head: 'b', updatedAt: 't3' } }));
+        expect(yield* Fiber.join(page)).toEqual([
+          { type: 'pull.live', resumed: false },
+          { type: 'pull.changed', change: 'head' },
+          { type: 'pull.changed', change: 'activity' },
+        ]);
+      }).pipe(Effect.provide(PullEvents.layer({ github: fake, idleMs: 0 })));
+    });
+  });
+
+  it.effect('a PR gone from every inbox list (merged or closed) is a state change', () => {
+    const { fake } = github(refused);
+    return Effect.gen(function* () {
+      const events = yield* PullEvents;
+      const page = yield* Effect.forkChild(first(pr(1), 2));
+      yield* TestClock.adjust('1 second');
+      yield* events.observe(read({ 1: {}, 2: {} }));
+      yield* events.observe(read({ 2: {} }));
+      expect((yield* Fiber.join(page)).at(-1)).toEqual({ type: 'pull.changed', change: 'state' });
+    }).pipe(Effect.provide(PullEvents.layer({ github: fake, idleMs: 0 })));
   });
 });

@@ -12,6 +12,7 @@ import { CommandError, run } from './exec.ts';
 import { isGenerated, parseGitattributes } from './gitattributes.ts';
 import { reviewDecisionOf, reviewersOf } from './github-stack.ts';
 import { assignIds, countChanges, parseHunks, parsePatch, type ParsedFile } from './patch-parser.ts';
+import { type PullSnapshot, pullSnapshot } from './pull-changes.ts';
 import type { DiffSource, FetchedDiff } from './types.ts';
 
 interface PullJson {
@@ -324,7 +325,7 @@ const INBOX_FIELDS = `nodes { ... on PullRequest {
  */
 export const detailsQuery = (ids: readonly string[]) => `query {
   nodes(ids: ${JSON.stringify(ids)}) { ... on PullRequest {
-    id additions deletions reviewDecision
+    id additions deletions reviewDecision headRefOid mergeable
     commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
     latestReviews(first: 10) { nodes { author { __typename login ${AVATAR} } state submittedAt } }
     latestOpinionatedReviews(first: 10) { nodes { author { __typename login } state } }
@@ -387,6 +388,9 @@ export interface InboxNode {
   additions?: number;
   deletions?: number;
   reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
+  /** The head commit, and whether the PR merges cleanly (`UNKNOWN` while GitHub works it out). */
+  headRefOid?: string;
+  mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   commits?: {
     nodes: { commit: { statusCheckRollup: { state: string } | null } }[];
   } | null;
@@ -441,6 +445,8 @@ export interface Inbox {
   /** Open PRs by others the viewer has reviewed, whether or not they ask again. */
   reviewed: RecentTour[];
   authored: RecentTour[];
+  /** What this read saw of each PR (`serializeRef` key), to compare with the next read (`pullChanges`). */
+  snapshots?: ReadonlyMap<string, PullSnapshot>;
 }
 
 /** Review bots (Devin, Cursor, Codex, ...) are GitHub Apps: GraphQL types their author `Bot`. */
@@ -617,10 +623,26 @@ export function createInboxReader(
     const full = (list: readonly InboxNode[]) =>
       list.map((node) => (node.id && byId.get(node.id) ? { ...node, ...byId.get(node.id) } : node));
     const talk = new Map([...kept].map(([id, entry]) => [id, entry.talk]));
+    const lists = [full(data.review.nodes), full(data.reviewed.nodes), full(data.authored.nodes)] as const;
+    const snapshots = new Map(
+      lists
+        .flat()
+        .filter((node) => node.number !== undefined && node.repository)
+        .map((node) => [
+          serializeRef({
+            kind: 'github-pr',
+            owner: node.repository.owner.login,
+            repo: node.repository.name,
+            number: node.number,
+          }),
+          pullSnapshot(node),
+        ]),
+    );
     return {
-      reviewRequested: inboxTours(full(data.review.nodes), viewer, talk),
-      reviewed: inboxTours(full(data.reviewed.nodes), viewer, talk),
-      authored: inboxTours(full(data.authored.nodes), viewer, talk),
+      reviewRequested: inboxTours(lists[0], viewer, talk),
+      reviewed: inboxTours(lists[1], viewer, talk),
+      authored: inboxTours(lists[2], viewer, talk),
+      snapshots,
     };
   };
 }
