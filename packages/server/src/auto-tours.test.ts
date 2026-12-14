@@ -1,13 +1,32 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it } from '@effect/vitest';
-import { createFakeModelClient, DiffSources, type Inbox, ModelClient, RepoClones, Repos, TourCache } from '@gloss/core';
-import type { RecentTour, SourceRef, TourEventBody } from '@gloss/protocol';
-import { Effect, Layer, Stream } from 'effect';
+import {
+  createFakeModelClient,
+  DiffSources,
+  type EventStreamsGithub,
+  type Inbox,
+  type StreamMessage,
+  ModelClient,
+  RepoClones,
+  Repos,
+  TourCache,
+} from '@gloss/core';
+import type { GithubRef, RecentTour, SourceRef, TourEventBody } from '@gloss/protocol';
+import { Effect, Layer, Queue, Stream } from 'effect';
 import { TestClock } from 'effect/testing';
 import { describe, expect, test } from 'vitest';
 import { AutoTours, dueTours, watchedPrs } from './auto-tours.ts';
 import { Jobs, type RunTour } from './jobs.ts';
+import { PullEvents } from './pull-events.ts';
+
+/** A GitHub whose live streams never say anything: the tests drive changes through the inbox. */
+const quietGithub: EventStreamsGithub = {
+  token: Effect.succeed('t'),
+  subscribe: (ref) => Effect.succeed({ id: `s${ref.number}`, eventsUrl: '' }),
+  unsubscribe: () => Effect.void,
+  open: () => Effect.succeed(Stream.never),
+};
 
 const NOW = Date.parse('2026-11-20T12:00:00Z');
 const DAY = 24 * 60 * 60_000;
@@ -55,7 +74,7 @@ const started = (ref: SourceRef): TourEventBody => ({
 });
 
 /** A review inbox of #1, #2 and a draft #3, and tours that take `tourMs` of test time each and are never watched. */
-function harness(enabled: boolean, tourMs = 60_000) {
+function harness(enabled: boolean, tourMs = 60_000, github: EventStreamsGithub = quietGithub) {
   const toured: number[] = [];
   const saved: boolean[] = [];
   const state = { running: 0, most: 0 };
@@ -93,7 +112,7 @@ function harness(enabled: boolean, tourMs = 60_000) {
     intervalMs: 5 * 60_000,
     startDelayMs: 0,
     maxAgeMs: Infinity,
-  }).pipe(Layer.provideMerge(Layer.mergeAll(jobs, repos)));
+  }).pipe(Layer.provideMerge(Layer.mergeAll(jobs, repos, PullEvents.layer({ github, idleMs: 0 }))));
   return { toured, saved, state, box, layer };
 }
 
@@ -133,6 +152,26 @@ describe('AutoTours', () => {
       yield* TestClock.adjust(60_000);
       expect(toured).toEqual([1, 2, 2]);
     }).pipe(Effect.provide(layer));
+  });
+
+  it.effect('tours a push a live feed reports at once, without waiting for the next inbox read', () => {
+    return Effect.gen(function* () {
+      const live = yield* Queue.unbounded<StreamMessage>();
+      const github: EventStreamsGithub = { ...quietGithub, open: () => Effect.succeed(Stream.fromQueue(live)) };
+      const { toured, layer } = harness(true, 60_000, github);
+      return yield* Effect.gen(function* () {
+        yield* TestClock.adjust(1);
+        yield* TestClock.adjust(2 * 60_000);
+        expect(toured).toEqual([1, 2]);
+        // #1 is open in a page, and its author pushes.
+        yield* PullEvents.use((events) => Stream.runDrain(events.watch(pr(1).ref as GithubRef))).pipe(Effect.forkChild);
+        yield* TestClock.adjust(1_000);
+        yield* Queue.offer(live, { type: 'com.github.pull_request.head.changed.v1' });
+        yield* TestClock.adjust(60_000);
+        yield* TestClock.adjust(10_000);
+        expect(toured).toEqual([1, 2, 1]);
+      }).pipe(Effect.provide(layer));
+    });
   });
 
   it.effect('puts a new request ahead of the backlog', () => {

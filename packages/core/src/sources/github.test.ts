@@ -259,6 +259,9 @@ describe('activityOf', () => {
       ['PR_7', 'PR_8'],
     ]);
     expect(first.reviewed[0]!.activity).toMatchObject({ additions: 5, comments: { people: 1, bots: 0 } });
+    // Each read keeps what it saw of each PR, for the poll's changes (`pullChanges`).
+    expect([...first.snapshots!.keys()].sort()).toEqual(['github:o/r#7', 'github:o/r#8']);
+    expect(first.snapshots!.get('github:o/r#7')).toMatchObject({ state: 'open', checks: 'none' });
     failDetails = true;
     const failed = await read();
     expect(failed.authored[0]!.activity).toBeUndefined();

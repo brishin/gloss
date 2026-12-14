@@ -41,7 +41,7 @@
   server tours each open, non-draft PR that asks for the `gh` login's review
   in the background (`AutoTours` in `packages/server/src/auto-tours.ts`): the inbox every 5 min
   into a queue (newest first, so a new request beats the backlog); a worker tours one PR at a time
-  and only while no other tour runs; again when the PR's `updatedAt` moves. `saveAutoTours` rewrites only that key. The `small` tier
+  and only while no other tour runs; again when the PR's `updatedAt` moves, or at once when a live feed reports a push (`PullEvents.changes`). Each inbox read also feeds the open pages' PR changes (`PullEvents.observe`). `saveAutoTours` rewrites only that key. The `small` tier
   (Haiku, or luna on OpenAI; thinking off) names stacks, picks the dashboard's topic icons (`topic-icon.ts`, one
   of `TOPIC_ICONS` per PR or stack from its titles) and stays cheap when `define` is raised.
   Unset, it takes the cheap model of `define`'s provider, so it never adds a login. The `sketch` tier (Opus, or sol on

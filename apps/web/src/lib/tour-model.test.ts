@@ -827,3 +827,52 @@ describe('comment threads', () => {
     expect(cmds).toContainEqual({ type: 'FetchStack', ref: REF });
   });
 });
+
+describe('live PR changes', () => {
+  const parts = (cmds: readonly Cmd[]) => cmds.flatMap((cmd) => (cmd.type === 'RefreshPull' ? [cmd.part] : [])).sort();
+
+  test.each([
+    ['the first live', { type: 'pull.live', resumed: false }, []],
+    ['a live after a gap', { type: 'pull.live', resumed: true }, ['stack', 'threads']],
+    [
+      'a push (threads wait for the re-run, which reads the new diff)',
+      { type: 'pull.changed', change: 'head' },
+      ['stack'],
+    ],
+    ['a review', { type: 'pull.changed', change: 'review' }, ['stack', 'threads']],
+    ['finished checks', { type: 'pull.changed', change: 'checks' }, ['stack']],
+    ['a state change', { type: 'pull.changed', change: 'state' }, ['stack']],
+    ['a merge conflict', { type: 'pull.changed', change: 'conflict' }, ['stack']],
+    [
+      'other activity the poll found (a reply, a review request)',
+      { type: 'pull.changed', change: 'activity' },
+      ['stack', 'threads'],
+    ],
+    ['no feed', { type: 'pull.unsupported', reason: 'not enabled' }, []],
+  ] as const)('%s reads again: %j', (_, event, expected) => {
+    expect(parts(run(model(), { type: 'PullEventReceived', event, at: 0 })[1])).toEqual(expected);
+  });
+
+  test('a push marks the tour as behind until it is re-run', () => {
+    const [pushed] = run(model(), {
+      type: 'PullEventReceived',
+      event: { type: 'pull.changed', change: 'head' },
+      at: 1000,
+    });
+    expect(pushed.pushed).toBe(1000);
+    const [rerun, cmds] = run(pushed, { type: 'RerunClicked' });
+    expect(rerun.pushed).toBeUndefined();
+    // The new head may already be toured (Watch PRs): join a job from after the push rather than skip the cache.
+    expect(cmds).toContainEqual({ type: 'StartTour', ref: REF, force: false, pushedAt: 1000 });
+    expect(run(model(), { type: 'RerunClicked' })[1]).toContainEqual({ type: 'StartTour', ref: REF, force: true });
+  });
+
+  test('an exported page reads nothing again', () => {
+    const [, cmds] = run(model({ exported: true }), {
+      type: 'PullEventReceived',
+      event: { type: 'pull.changed', change: 'review' },
+      at: 0,
+    });
+    expect(cmds).toEqual([]);
+  });
+});

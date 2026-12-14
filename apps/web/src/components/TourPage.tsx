@@ -252,9 +252,9 @@ export function TourPage({ sourceRef }: { sourceRef: SourceRef }) {
               ) : (
                 <IconButton
                   size="sm"
-                  variant="ghost"
-                  label="Re-run tour"
-                  tooltip="Re-run"
+                  variant={model.pushed ? 'secondary' : 'ghost'}
+                  label={model.pushed ? 'New commits pushed: re-run tour' : 'Re-run tour'}
+                  tooltip={model.pushed ? 'New commits: re-run' : 'Re-run'}
                   icon={<Icon icon={RotateCwIcon} />}
                   onClick={() => dispatch({ type: 'RerunClicked' })}
                 />

@@ -12,6 +12,7 @@ import {
   ProviderLoginSchema,
   type Subscription,
 } from './login.ts';
+import { parsePullEvent, type PullEvent } from './pull-events.ts';
 import {
   type ReviewRequest,
   type ReviewResult,
@@ -118,7 +119,8 @@ export type RecentTours = v.InferOutput<typeof RecentToursSchema>;
  * against the local CLI server today and a remote one later (base URL + bearer token).
  */
 export interface GlossClient {
-  startTour(ref: SourceRef, options?: { force?: boolean }): Promise<StartTourResponse>;
+  /** `maxJobAgeMs`: join a running job only if it started less than this long ago (after a push, an older one tours the old head). */
+  startTour(ref: SourceRef, options?: { force?: boolean; maxJobAgeMs?: number }): Promise<StartTourResponse>;
   /** Replays the job's log after `after`, then follows it live until a terminal event. */
   events(jobId: string, options?: { after?: number; signal?: AbortSignal }): AsyncIterable<TourEvent>;
   abort(jobId: string): Promise<void>;
@@ -151,6 +153,12 @@ export interface GlossClient {
   searchReviewers(owner: string, repo: string, query: string): Promise<ReviewerCandidate[]>;
   /** The PR's line comment threads already on GitHub, resolved ones too. */
   threads(ref: GithubRef): Promise<ReviewThread[]>;
+  /**
+   * What moves on the PR while it is open (see `PullEvent`): live where the account has GitHub
+   * Event Streams, else from the inbox poll after a `pull.unsupported`. Fails (404) on a backend
+   * that offers no feed. Abort to stop listening.
+   */
+  pullEvents(ref: GithubRef, options?: { signal?: AbortSignal }): AsyncIterable<PullEvent>;
   /** Replies to a thread as the backend's `gh` login; resolves with the new comment. */
   replyToThread(reply: ThreadReplyRequest): Promise<ThreadComment>;
   resolveThread(request: ThreadResolveRequest): Promise<void>;
@@ -239,7 +247,11 @@ export function createHttpGlossClient({ baseUrl, token, fetch: doFetch = fetch }
       json(StartTourResponseSchema, '/api/tours', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ref, force: options?.force ?? false }),
+        body: JSON.stringify({
+          ref,
+          force: options?.force ?? false,
+          ...(options?.maxJobAgeMs !== undefined ? { maxJobAgeMs: options.maxJobAgeMs } : {}),
+        }),
       }),
 
     async *events(jobId, options = {}) {
@@ -351,6 +363,17 @@ export function createHttpGlossClient({ baseUrl, token, fetch: doFetch = fetch }
         v.array(ReviewThreadSchema),
         `/api/threads?${new URLSearchParams({ owner: ref.owner, repo: ref.repo, number: String(ref.number) })}`,
       ),
+    async *pullEvents(ref, options = {}) {
+      const query = new URLSearchParams({ owner: ref.owner, repo: ref.repo, number: String(ref.number) });
+      const response = await request(`/api/pulls/events?${query}`, {
+        headers: { Accept: 'text/event-stream' },
+        signal: options.signal,
+      });
+      if (!response.body) {
+        throw new Error('Event stream has no body');
+      }
+      yield* parseSseStream(response.body, parsePullEvent);
+    },
     replyToThread: (reply) =>
       json(ThreadCommentSchema, '/api/threads/reply', {
         method: 'POST',

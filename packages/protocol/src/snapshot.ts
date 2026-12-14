@@ -228,6 +228,8 @@ export function createSnapshotGlossClient(snapshot: TourSnapshot): GlossClient {
     merge: missing('Merging'),
     searchReviewers: () => Promise.resolve([]),
     threads: (ref) => Promise.resolve(serializeRef(ref) === serializeRef(snapshot.ref) ? (snapshot.threads ?? []) : []),
+    // An export is a still picture of the PR: nothing to follow.
+    pullEvents: async function* () {},
     replyToThread: missing('Reply'),
     resolveThread: missing('Resolve'),
     startLogin: missing('Sign-in'),

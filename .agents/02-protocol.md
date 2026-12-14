@@ -25,6 +25,22 @@
   the `gh` login, JSON from the app only, like `POST /api/reviews`. The tour page shows a thread under
   its line when the diff shows that line, else at the top of its file, and lists them all in the
   Comments panel (`c`).
+- `GET /api/pulls/events?owner&repo&number` → SSE of `PullEvent` (`pull-events.ts`): what moves on a
+  PR open in the app, from two sources in one shape (`PullEvents` in the server). GitHub Event
+  Streams (public preview, per-account access) sends `pull.live` once listening (`resumed` after a
+  gap: events are not replayed) and `pull.changed` with `head`, `state`, `review`, `checks` or
+  `conflict`, or `pull.unsupported` when the account has no access (403, remembered for an hour)
+  or the PR is out of reach. The Watch PRs inbox poll (every 5 min, while it is on) is compared read
+  to read (`pullSnapshot`/`pullChanges` in core: head oid, state, verdicts + decision, checks,
+  mergeable, `updatedAt`) into the same changes, plus `activity` for what no live event reports
+  (review requests, open threads, or only `updatedAt`: a conversation comment, a thread reply), and `state` when a PR leaves every list. The
+  feed stays open after `pull.unsupported` and carries the poll's changes; while the live feed runs,
+  a page takes only `activity` from the poll (all of it again from a dropped connection until the stream is back). `PullEvents.changes` gives every change to Watch PRs,
+  which tours a live push at once. One GitHub subscription per PR however many tabs show it (an
+  `RcMap`), deleted 30 s after the last tab leaves; `watchPull` (core) reconnects, and subscribes
+  again after the 24 h expiry. The tour page reads the stack (and, for a review or activity, the
+  threads; after a push they wait for the re-run, so their lines match the diff shown) again 750 ms after a change; a Re-run after a push joins a job started since the push or the cache (`POST /api/tours` `maxJobAgeMs`, an age so clocks need not agree).
+  An older backend's 404 leaves the page with its load-time reads.
 
 Events (`events.ts`), in the order a fresh tour emits them: `job.started`,
 `stage.status`, `diff.ready`, `groups.provisional`, then `group.defined` (one per

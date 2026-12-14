@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { Repos } from '@gloss/core';
 import { loadConfig, saveAutoTours } from '@gloss/models';
-import { AutoTours, createApp, Jobs, Logins } from '@gloss/server';
+import { AutoTours, createApp, Jobs, Logins, PullEvents } from '@gloss/server';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
-import { Effect, Layer, ManagedRuntime } from 'effect';
+import { Effect, Layer, ManagedRuntime, Stream } from 'effect';
 import { BackendInfo, BackendLayer } from './backend.ts';
 import { restartDetached } from './daemon.ts';
 import { createSetup } from './setup.ts';
@@ -46,7 +46,11 @@ export async function startServer(
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       services,
-      AutoTours.layer({ enabled: loadConfig().autoTours, save: saveAutoTours }).pipe(Layer.provide(services)),
+      // Watch PRs reads the inbox, which is also the poll half of the open pages' PR changes: one PullEvents for both.
+      AutoTours.layer({ enabled: loadConfig().autoTours, save: saveAutoTours }).pipe(
+        Layer.provide(services),
+        Layer.provideMerge(PullEvents.layer()),
+      ),
     ),
   );
   const info = await runtime.runPromise(
@@ -65,6 +69,11 @@ export async function startServer(
       enabled: () => runtime.runPromise(AutoTours.use((auto) => auto.enabled)),
       set: (enabled) => runtime.runPromise(AutoTours.use((auto) => auto.set(enabled))),
     },
+    pullEvents: (ref, write, signal) =>
+      runtime.runPromise(
+        PullEvents.use((events) => Stream.runForEach(events.watch(ref), (event) => Effect.promise(() => write(event)))),
+        { signal },
+      ),
     update: commit ? createUpdater(commit, () => restartDetached(options.port, options)) : undefined,
   });
   const shell = shellHtml();
