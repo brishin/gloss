@@ -157,7 +157,9 @@ const makePullEvents = Effect.fnUntraced(function* (options: PullEventsOptions) 
           return;
         }
         const before = snapshots;
-        snapshots = next;
+        // A field this read could not see (a failed details batch) keeps its last value, so the
+        // next read that sees it compares against that, not against nothing.
+        snapshots = new Map([...next].map(([key, after]) => [key, { ...before.get(key), ...after }]));
         const refsOf = new Map(
           [...inbox.reviewRequested, ...inbox.reviewed, ...inbox.authored].flatMap((pr) =>
             pr.ref.kind === 'github-pr' ? [[serializeRef(pr.ref), pr.ref] as const] : [],

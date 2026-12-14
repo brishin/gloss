@@ -121,6 +121,19 @@ describe('PullEvents, the poll half', () => {
     });
   });
 
+  it.effect('a read that could not see a field (failed details) keeps its last value to compare with', () => {
+    const { fake } = github(refused);
+    return Effect.gen(function* () {
+      const events = yield* PullEvents;
+      const page = yield* Effect.forkChild(first(pr(1), 2));
+      yield* TestClock.adjust('1 second');
+      yield* events.observe(read({ 1: { checks: 'pending' } }));
+      yield* events.observe(read({ 1: {} }));
+      yield* events.observe(read({ 1: { checks: 'passing' } }));
+      expect((yield* Fiber.join(page)).at(-1)).toEqual({ type: 'pull.changed', change: 'checks' });
+    }).pipe(Effect.provide(PullEvents.layer({ github: fake, idleMs: 0 })));
+  });
+
   it.effect('a PR gone from every inbox list (merged or closed) is a state change', () => {
     const { fake } = github(refused);
     return Effect.gen(function* () {
