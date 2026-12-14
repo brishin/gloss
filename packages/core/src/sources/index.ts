@@ -69,5 +69,6 @@ export {
   type StreamMessage,
   streamMessage,
   watchPull,
+  type WatchEvent,
   type WatchOptions,
 } from './github-events.ts';

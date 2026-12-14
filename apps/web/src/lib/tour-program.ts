@@ -106,7 +106,7 @@ function readPosition(search: Record<string, unknown>): Position {
 function run(cmd: Cmd, router: AnyRouter): Stream.Stream<Msg, never, Gloss> {
   switch (cmd.type) {
     case 'StartTour':
-      return session(cmd.ref, cmd.force);
+      return session(cmd.ref, cmd.force, cmd.pushedAt);
     case 'AbortTour':
       return once(request((client) => client.abort(cmd.jobId)));
     case 'FetchDiff':
@@ -356,12 +356,17 @@ function run(cmd: Cmd, router: AnyRouter): Stream.Stream<Msg, never, Gloss> {
 }
 
 /** Starts (or attaches to) the tour and follows its events until the job ends. */
-function session(ref: SourceRef, force: boolean): Stream.Stream<Msg, never, Gloss> {
+function session(ref: SourceRef, force: boolean, pushedAt?: number): Stream.Stream<Msg, never, Gloss> {
   return Stream.unwrap(
     Effect.gen(function* () {
       const client = yield* Gloss;
       const started = yield* Effect.tryPromise({
-        try: () => client.startTour(ref, { force }),
+        // Ages, not times, cross to the backend: its clock may differ from the page's.
+        try: () =>
+          client.startTour(ref, {
+            force,
+            ...(pushedAt !== undefined ? { maxJobAgeMs: Math.max(0, Date.now() - pushedAt) } : {}),
+          }),
         catch: (error) => error,
       });
       const controller = yield* Effect.acquireRelease(
@@ -405,7 +410,7 @@ function pullFeed(ref: SourceRef): Stream.Stream<Msg, never, Gloss> {
       return Stream.fromAsyncIterable(client.pullEvents(ref, { signal: controller.signal }), (error) => error);
     }),
   ).pipe(
-    Stream.map((event): Msg => ({ type: 'PullEventReceived', event })),
+    Stream.map((event): Msg => ({ type: 'PullEventReceived', event, at: Date.now() })),
     Stream.catch((error) => {
       // A backend without the feed (404) never gets one; anything else is a dropped connection.
       unsupported ||= error instanceof GlossHttpError && error.status < 500;

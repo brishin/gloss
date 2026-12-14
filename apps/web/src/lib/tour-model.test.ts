@@ -850,16 +850,20 @@ describe('live PR changes', () => {
     ],
     ['no feed', { type: 'pull.unsupported', reason: 'not enabled' }, []],
   ] as const)('%s reads again: %j', (_, event, expected) => {
-    expect(parts(run(model(), { type: 'PullEventReceived', event })[1])).toEqual(expected);
+    expect(parts(run(model(), { type: 'PullEventReceived', event, at: 0 })[1])).toEqual(expected);
   });
 
   test('a push marks the tour as behind until it is re-run', () => {
-    const [pushed] = run(model(), { type: 'PullEventReceived', event: { type: 'pull.changed', change: 'head' } });
-    expect(pushed.pushed).toBe(true);
+    const [pushed] = run(model(), {
+      type: 'PullEventReceived',
+      event: { type: 'pull.changed', change: 'head' },
+      at: 1000,
+    });
+    expect(pushed.pushed).toBe(1000);
     const [rerun, cmds] = run(pushed, { type: 'RerunClicked' });
-    expect(rerun.pushed).toBe(false);
-    // The new head may already be toured (Watch PRs): join it rather than skip the cache.
-    expect(cmds).toContainEqual({ type: 'StartTour', ref: REF, force: false });
+    expect(rerun.pushed).toBeUndefined();
+    // The new head may already be toured (Watch PRs): join a job from after the push rather than skip the cache.
+    expect(cmds).toContainEqual({ type: 'StartTour', ref: REF, force: false, pushedAt: 1000 });
     expect(run(model(), { type: 'RerunClicked' })[1]).toContainEqual({ type: 'StartTour', ref: REF, force: true });
   });
 
@@ -867,6 +871,7 @@ describe('live PR changes', () => {
     const [, cmds] = run(model({ exported: true }), {
       type: 'PullEventReceived',
       event: { type: 'pull.changed', change: 'review' },
+      at: 0,
     });
     expect(cmds).toEqual([]);
   });

@@ -78,6 +78,20 @@ describe('Jobs', () => {
     }).pipe(Effect.provide(jobsLayer(stuck(false)))),
   );
 
+  it.effect('joins a running job younger than maxJobAgeMs, and replaces an older one', () =>
+    Effect.gen(function* () {
+      const jobs = yield* Jobs;
+      const first = yield* jobs.start(ref);
+      yield* TestClock.adjust(10_000);
+      // A push 20 s ago: a job from 10 s ago tours the new head.
+      expect((yield* jobs.start(ref, false, 20_000)).id).toBe(first.id);
+      // A push 5 s ago: the job is older, so it tours the old head.
+      const second = yield* jobs.start(ref, false, 5_000);
+      expect(second.id).not.toBe(first.id);
+      expect(first.log.at(-1)).toMatchObject({ type: 'job.aborted', reason: 'superseded' });
+    }).pipe(Effect.provide(jobsLayer(stuck(true)))),
+  );
+
   it.effect('forgets a finished job after the retention window', () =>
     Effect.gen(function* () {
       const jobs = yield* Jobs;

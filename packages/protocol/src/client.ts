@@ -119,7 +119,8 @@ export type RecentTours = v.InferOutput<typeof RecentToursSchema>;
  * against the local CLI server today and a remote one later (base URL + bearer token).
  */
 export interface GlossClient {
-  startTour(ref: SourceRef, options?: { force?: boolean }): Promise<StartTourResponse>;
+  /** `maxJobAgeMs`: join a running job only if it started less than this long ago (after a push, an older one tours the old head). */
+  startTour(ref: SourceRef, options?: { force?: boolean; maxJobAgeMs?: number }): Promise<StartTourResponse>;
   /** Replays the job's log after `after`, then follows it live until a terminal event. */
   events(jobId: string, options?: { after?: number; signal?: AbortSignal }): AsyncIterable<TourEvent>;
   abort(jobId: string): Promise<void>;
@@ -246,7 +247,11 @@ export function createHttpGlossClient({ baseUrl, token, fetch: doFetch = fetch }
       json(StartTourResponseSchema, '/api/tours', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ref, force: options?.force ?? false }),
+        body: JSON.stringify({
+          ref,
+          force: options?.force ?? false,
+          ...(options?.maxJobAgeMs !== undefined ? { maxJobAgeMs: options.maxJobAgeMs } : {}),
+        }),
       }),
 
     async *events(jobId, options = {}) {

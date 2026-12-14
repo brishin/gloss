@@ -93,9 +93,12 @@ describe('watchPull', () => {
         [],
         [{ messages: [event(STREAM_END, 'reconnect')] }, { messages: [] }, { messages: [HEAD], hang: true }],
       );
-      expect(yield* watch(github, 4)).toEqual([
+      // `pull.down` marks each lost connection, for the server to let polled changes through.
+      expect(yield* watch(github, 6)).toEqual([
         { type: 'pull.live', resumed: false },
+        { type: 'pull.down' },
         { type: 'pull.live', resumed: true },
+        { type: 'pull.down' },
         { type: 'pull.live', resumed: true },
         { type: 'pull.changed', change: 'head' },
       ]);

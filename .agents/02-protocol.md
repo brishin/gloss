@@ -35,11 +35,11 @@
   mergeable, `updatedAt`) into the same changes, plus `activity` for what no live event reports
   (review requests, open threads, or only `updatedAt`: a conversation comment, a thread reply), and `state` when a PR leaves every list. The
   feed stays open after `pull.unsupported` and carries the poll's changes; while the live feed runs,
-  a page takes only `activity` from the poll. `PullEvents.changes` gives every change to Watch PRs,
+  a page takes only `activity` from the poll (all of it again from a dropped connection until the stream is back). `PullEvents.changes` gives every change to Watch PRs,
   which tours a live push at once. One GitHub subscription per PR however many tabs show it (an
   `RcMap`), deleted 30 s after the last tab leaves; `watchPull` (core) reconnects, and subscribes
   again after the 24 h expiry. The tour page reads the stack (and, for a review or activity, the
-  threads; after a push they wait for the re-run, so their lines match the diff shown) again 750 ms after a change; a Re-run after a push joins the new head's job or cache.
+  threads; after a push they wait for the re-run, so their lines match the diff shown) again 750 ms after a change; a Re-run after a push joins a job started since the push or the cache (`POST /api/tours` `maxJobAgeMs`, an age so clocks need not agree).
   An older backend's 404 leaves the page with its load-time reads.
 
 Events (`events.ts`), in the order a fresh tour emits them: `job.started`,

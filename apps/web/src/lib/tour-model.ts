@@ -139,8 +139,8 @@ export interface Model {
   merge: MergeModel;
   /** The page is a static export (`gloss export`): no backend, so nothing can run, ask or review. */
   exported: boolean;
-  /** GitHub reported a push to the PR since this tour was asked for: a re-run tours the new head. */
-  pushed?: boolean;
+  /** When GitHub reported a push to the PR since this tour was asked for (page clock): a re-run tours the new head. */
+  pushed?: number;
 }
 
 export type Step = 1 | -1;
@@ -159,7 +159,8 @@ export type Msg =
   | { type: 'GroupStepped'; by: Step }
   | { type: 'StackLoaded'; stack: Stack }
   /** The backend's live feed for this PR (GitHub Event Streams); none where the account has no access. */
-  | { type: 'PullEventReceived'; event: PullEvent }
+  /** `at`: when it arrived (page clock), so a re-run after a push skips a job older than the push. */
+  | { type: 'PullEventReceived'; event: PullEvent; at: number }
   /**
    * A click on a PR row in the side rail: `offset` is how far below the rail's top the row
    * was, so the next page can put that PR's row back under the pointer.
@@ -235,7 +236,8 @@ export interface RailAnchor {
 }
 
 export type Cmd =
-  | { type: 'StartTour'; ref: SourceRef; force: boolean }
+  /** `pushedAt`: join a running job only if it started after this (page clock). */
+  | { type: 'StartTour'; ref: SourceRef; force: boolean; pushedAt?: number }
   | { type: 'AbortTour'; jobId: string }
   | { type: 'FetchDiff'; diffId: string }
   /** Fetches the diff's LFS images in the background, so they show at once when the reader gets there. */
@@ -397,7 +399,7 @@ export function currentPull(model: Model): StackMember | undefined {
  * requests, the rest the PR's state, checks and mergeability (all in the stack). After a gap in
  * the live feed anything may have moved.
  */
-export function pullEvent(model: Model, event: PullEvent): Next {
+export function pullEvent(model: Model, event: PullEvent, at = 0): Next {
   const ref = actionRef(model);
   if (!ref || event.type === 'pull.unsupported' || (event.type === 'pull.live' && !event.resumed)) {
     return [model, []];
@@ -407,7 +409,7 @@ export function pullEvent(model: Model, event: PullEvent): Next {
   // until it is re-run (which reads them again).
   const threads = change === undefined || change === 'review' || change === 'activity';
   return [
-    change === 'head' ? { ...model, pushed: true } : model,
+    change === 'head' ? { ...model, pushed: at } : model,
     [
       { type: 'RefreshPull', ref, part: 'stack' },
       ...(threads ? [{ type: 'RefreshPull' as const, ref, part: 'threads' as const }] : []),
@@ -647,11 +649,14 @@ function step(model: Model, msg: Msg): Next {
       return msg.diffId === model.tour.diffId ? [{ ...model, viewed: new Set(msg.fileIds) }, []] : [model, []];
     case 'RerunClicked':
       return [
-        { ...model, connection: 'connecting', connectionError: undefined, pushed: false },
+        { ...model, connection: 'connecting', connectionError: undefined, pushed: undefined },
         [
           // After a push the new head tours fresh anyway, and Watch PRs may already be touring it:
-          // join that job or its cached tour instead of skipping the cache.
-          { type: 'StartTour', ref: model.ref, force: !model.pushed },
+          // join a job started since the push, or the cached tour, instead of skipping the cache.
+          // A job from before the push tours the old head, so it is replaced.
+          model.pushed === undefined
+            ? { type: 'StartTour', ref: model.ref, force: true }
+            : { type: 'StartTour', ref: model.ref, force: false, pushedAt: model.pushed },
           // The fresh diff may have moved lines: anchor threads against GitHub's view of it.
           ...(model.ref.kind === 'github-pr' ? [{ type: 'FetchThreads' as const, ref: model.ref }] : []),
         ],
@@ -676,7 +681,7 @@ function step(model: Model, msg: Msg): Next {
     case 'StackLoaded':
       return [{ ...model, stack: msg.stack }, [{ type: 'RevealRailRow' }]];
     case 'PullEventReceived':
-      return pullEvent(model, msg.event);
+      return pullEvent(model, msg.event, msg.at);
     case 'RailOpened':
       // An export holds one PR of the stack, so the others stay where they are.
       return model.exported

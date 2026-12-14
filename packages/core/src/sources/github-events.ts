@@ -52,6 +52,12 @@ export interface EventStreamsGithub {
   ): Effect.Effect<Stream.Stream<StreamMessage, EventStreamError>, EventStreamError, Scope.Scope>;
 }
 
+/**
+ * What `watchPull` emits: the page's `PullEvent`s, and `pull.down` when a live connection is lost
+ * (until the next `pull.live`), for the server alone: it lets polled changes through meanwhile.
+ */
+export type WatchEvent = PullEvent | { type: 'pull.down' };
+
 export interface WatchOptions {
   /** The first wait after a failure, doubled after each failure in a row. */
   backoffMs?: number;
@@ -102,16 +108,18 @@ export function watchPull(
   ref: GithubRef,
   github: EventStreamsGithub,
   options: WatchOptions = {},
-): Stream.Stream<PullEvent> {
+): Stream.Stream<WatchEvent> {
   const backoffMs = options.backoffMs ?? 1000;
   const maxBackoffMs = options.maxBackoffMs ?? 120_000;
-  return Stream.callback<PullEvent>((queue) =>
+  return Stream.callback<WatchEvent>((queue) =>
     Effect.gen(function* () {
       let subscription: EventSubscription | undefined;
       let token: string | undefined;
       yield* Effect.addFinalizer(() => (subscription && token ? github.unsubscribe(subscription, token) : Effect.void));
       let resumed = false;
       let failures = 0;
+      /** A connection is open and said `pull.live`. */
+      let up = false;
 
       /** One connection: subscribes if needed, then reads the stream until it ends; says what to do next. */
       const connect = Effect.gen(function* () {
@@ -126,6 +134,7 @@ export function watchPull(
           const messages = yield* github.open(subscription, token!);
           yield* Queue.offer(queue, { type: 'pull.live', resumed });
           resumed = true;
+          up = true;
           failures = 0;
           let outcome: string | undefined;
           yield* Stream.runForEachWhile(messages, (message) =>
@@ -154,6 +163,10 @@ export function watchPull(
 
       while (true) {
         const next = yield* connect;
+        if (up) {
+          up = false;
+          yield* Queue.offer(queue, { type: 'pull.down' });
+        }
         if (next === 'reconnect') {
           // GitHub moved the stream (or it dropped after working): back soon, with jitter.
           yield* Effect.sleep(Duration.millis(jittered(backoffMs)));

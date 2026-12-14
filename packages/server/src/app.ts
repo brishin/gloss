@@ -111,7 +111,12 @@ export interface UpdateHooks {
   apply(): Promise<void>;
 }
 
-const StartBodySchema = v.object({ ref: SourceRefSchema, force: v.optional(v.boolean(), false) });
+const StartBodySchema = v.object({
+  ref: SourceRefSchema,
+  force: v.optional(v.boolean(), false),
+  /** Join a running job only if it started less than this long ago (it may tour an older head). */
+  maxJobAgeMs: v.optional(v.pipe(v.number(), v.minValue(0))),
+});
 
 const PING_MS = 15_000;
 
@@ -240,8 +245,8 @@ export function createApp({
     if (!parsed.success) {
       return c.json({ error: 'Invalid request', issues: v.flatten(parsed.issues) }, 400);
     }
-    const { ref, force } = parsed.output;
-    const job = await run(Jobs.use((jobs) => jobs.start(ref, force)));
+    const { ref, force, maxJobAgeMs } = parsed.output;
+    const job = await run(Jobs.use((jobs) => jobs.start(ref, force, maxJobAgeMs)));
     return c.json({ jobId: job.id, state: job.state, lastSeq: job.log.length }, 202);
   });
 

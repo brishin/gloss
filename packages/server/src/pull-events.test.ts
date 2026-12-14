@@ -133,3 +133,32 @@ describe('PullEvents, the poll half', () => {
     }).pipe(Effect.provide(PullEvents.layer({ github: fake, idleMs: 0 })));
   });
 });
+
+describe('PullEvents, while the live stream is down', () => {
+  it.effect('lets the poll changes through until the stream is back', () =>
+    Effect.gen(function* () {
+      const live = yield* Queue.unbounded<StreamMessage>();
+      let opens = 0;
+      const { fake } = github(undefined, live);
+      // The first connection ends at once (a drop); the next ones fail until later.
+      const flaky: EventStreamsGithub = {
+        ...fake,
+        open: () =>
+          ++opens === 1
+            ? Effect.succeed(Stream.empty)
+            : Effect.fail(new EventStreamError({ status: 502, message: 'bad gateway' })),
+      };
+      return yield* Effect.gen(function* () {
+        const events = yield* PullEvents;
+        const page = yield* Effect.forkChild(first(pr(1), 2));
+        yield* TestClock.adjust('100 millis');
+        yield* events.observe(read({ 1: { head: 'a' } }));
+        yield* events.observe(read({ 1: { head: 'b', updatedAt: 't2' } }));
+        expect(yield* Fiber.join(page)).toEqual([
+          { type: 'pull.live', resumed: false },
+          { type: 'pull.changed', change: 'head' },
+        ]);
+      }).pipe(Effect.provide(PullEvents.layer({ github: flaky, idleMs: 0, watch: { backoffMs: 60_000 } })));
+    }),
+  );
+});

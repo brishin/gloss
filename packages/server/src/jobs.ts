@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { PipelineError, runTour, type RunTourOptions, type Services } from '@gloss/core';
 import type { SourceRef, TourEvent, TourEventBody, TraceStep } from '@gloss/protocol';
 import { isTerminal, serializeRef } from '@gloss/protocol';
-import { Cause, Context, Effect, Fiber, Layer, Queue, type Scope, Stream } from 'effect';
+import { Cause, Clock, Context, Effect, Fiber, Layer, Queue, type Scope, Stream } from 'effect';
 
 export type JobState = 'running' | 'complete' | 'failed' | 'aborted';
 
@@ -25,6 +25,8 @@ interface LiveJob extends Job {
   /** Set once placement is done: the expensive part is paid for, so an unwatched job still finishes and caches. */
   pastPlacement: boolean;
   readonly listeners: Set<(event: TourEvent) => void>;
+  /** When the job started (`Clock` millis). */
+  readonly startedAt: number;
   fiber?: Fiber.Fiber<void>;
   idle?: Fiber.Fiber<void>;
   abortReason?: AbortReason;
@@ -53,8 +55,12 @@ export class Jobs extends Context.Service<
     get(jobId: string): Job | undefined;
     /** The jobs still running, one per ref. */
     running(): readonly Job[];
-    /** Attaches to the running job for `ref`, or starts one. `force` replaces a running job and skips cache reads. */
-    start(ref: SourceRef, force?: boolean): Effect.Effect<Job>;
+    /**
+     * Attaches to the running job for `ref`, or starts one. `force` replaces a running job and skips
+     * cache reads. `maxJobAgeMs` replaces a running job older than that (it may be touring a head
+     * pushed over since) but keeps the cache.
+     */
+    start(ref: SourceRef, force?: boolean, maxJobAgeMs?: number): Effect.Effect<Job>;
     /** Replays events after `after`, then follows the job live until its terminal event. */
     events(job: Job, after: number): Stream.Stream<TourEvent>;
     abort(job: Job): Effect.Effect<void>;
@@ -165,11 +171,13 @@ const makeJobs = Effect.fnUntraced(function* (options: JobsOptions) {
 
     running: () => [...running.values()],
 
-    start: (ref, force = false) =>
+    start: (ref, force = false, maxJobAgeMs) =>
       Effect.gen(function* () {
         const key = serializeRef(ref);
         const existing = running.get(key);
-        if (existing && !force) {
+        const now = yield* Clock.currentTimeMillis;
+        const stale = !!existing && maxJobAgeMs !== undefined && now - existing.startedAt > maxJobAgeMs;
+        if (existing && !force && !stale) {
           return existing;
         }
         if (existing) {
@@ -184,6 +192,7 @@ const makeJobs = Effect.fnUntraced(function* (options: JobsOptions) {
           state: 'running',
           pastPlacement: false,
           listeners: new Set(),
+          startedAt: now,
         };
         jobs.set(job.id, job);
         running.set(key, job);

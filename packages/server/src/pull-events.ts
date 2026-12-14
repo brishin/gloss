@@ -82,6 +82,11 @@ const makePullEvents = Effect.fnUntraced(function* (options: PullEventsOptions) 
         yield* watchPull(ref, github, options.watch).pipe(
           Stream.runForEach((event) =>
             Effect.gen(function* () {
+              if (event.type === 'pull.down') {
+                // Polled changes reach the pages until the stream is back (`pull.live`, resumed).
+                feed.live = false;
+                return;
+              }
               if (event.type === 'pull.live') {
                 feed.live = true;
               } else if (event.type === 'pull.unsupported') {
